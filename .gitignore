@@ -1,0 +1,23 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.tmp-install/
+
+# ------------------------------------------------------------------------------
+# Données personnelles : ne jamais les versionner.
+# Avec `source = "."`, les photos sont dans ce dossier ; le cache contient les
+# empreintes des visages ; les portraits de référence sont des visages réels.
+# (Le dossier de sortie s'ignore lui-même : il contient son propre .gitignore.)
+# ------------------------------------------------------------------------------
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[wW][eE][bB][pP]
+*.[hH][eE][iI][cC]
+*.[hH][eE][iI][fF]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*cache*.json
+*cache*.json.tmp
+reference_visage/
+selection_v2_album/

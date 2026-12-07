@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Curator</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --surface-2: #f0f0ed; --text: #1d1d1b; --muted: #6b6b66;
+  --border: #deded9; --accent: #2f6f5e; --accent-text: #ffffff; --danger: #b3412f; --warn: #a76b00;
+  --ok: #2f7a45; --log-bg: #1c1d1f; --log-text: #e3e3e0; --radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161716; --surface: #1f201f; --surface-2: #272927; --text: #e9e9e6; --muted: #9b9b95;
+    --border: #353734; --accent: #5fb39b; --accent-text: #0f1a17; --danger: #e5735f; --warn: #e0a640;
+    --ok: #6cc184; --log-bg: #111211; --log-text: #dcdcd8;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 650; }
+.sale { color: var(--warn); font-size: 12px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 16px; padding: 16px;
+  max-width: 1400px; margin: 0 auto; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static !important; } }
+select, input, textarea, button { font: inherit; color: inherit; }
+input[type=text], input[type=number], select, textarea {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.err { border-color: var(--danger) !important; }
+button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }
+button.primaire { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--danger); }
+button.lien { border: none; background: none; color: var(--accent); padding: 4px 0; }
+button.lien.danger { color: var(--danger); }
+#profil { width: auto; min-width: 220px; max-width: 100%; }
+details.carte { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; }
+details.carte > summary { padding: 10px 14px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+details.carte > summary::marker { content: ""; }
+details.carte > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+details.carte[open] > summary::before { transform: rotate(90deg); }
+.badge { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+.badge.on { color: var(--ok); border-color: currentColor; }
+.corps { padding: 2px 14px 14px; }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 16px; }
+.champ label.titre { display: block; font-weight: 500; margin-bottom: 4px; }
+.champ .aide { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.champ.large { grid-column: 1 / -1; }
+.interrupteur { display: flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 500; }
+.interrupteur input { width: 16px; height: 16px; accent-color: var(--accent); }
+.inactif .grille > .champ:not(.toujours), .inactif .tables { opacity: .45; }
+.tables { grid-column: 1 / -1; }
+.item { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 8px 0; background: var(--surface-2); }
+.item-tete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; }
+.note { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
+.somme { margin-top: 10px; font-size: 13px; }
+.somme.alerte { color: var(--warn); }
+h2.groupe { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 2px 8px; }
+aside { position: sticky; top: 64px; align-self: start; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 80px); }
+aside h2 { font-size: 15px; margin: 0; display: flex; justify-content: space-between; align-items: center; }
+.ligne { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ligne > input[type=text] { flex: 1; min-width: 0; }
+#journal { flex: 1; min-height: 240px; margin: 0; padding: 10px; overflow: auto; border-radius: 6px; background: var(--log-bg);
+  color: var(--log-text); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+#statut.ok { color: var(--ok); } #statut.ko { color: var(--danger); } #statut.run { color: var(--warn); }
+#test-env { font-size: 12px; color: var(--muted); }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: min(640px, calc(100vw - 32px));
+  padding: 10px 14px; border-radius: 6px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.2);
+  opacity: 0; pointer-events: none; transition: opacity .2s; white-space: pre-line; z-index: 10; }
+#toast.visible { opacity: 1; }
+#toast.erreur { background: var(--danger); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Photo Curator</h1>
+  <select id="profil" title="Profil de configuration"></select>
+  <button id="btn-recharger" title="Recharger le fichier depuis le disque">Recharger</button>
+  <button id="btn-enregistrer" class="primaire">Enregistrer</button>
+  <button id="btn-enregistrer-sous">Enregistrer sous…</button>
+  <span id="sale" class="sale" hidden>● modifications non enregistrées</span>
+</header>
+
+<main>
+  <div id="formulaire"></div>
+
+  <aside>
+    <h2>Exécution <span id="statut">Prêt</span></h2>
+    <div>
+      <label class="titre" for="python" style="font-weight:500">Interpréteur Python (avec torch, CLIP…)</label>
+      <div class="ligne" style="margin-top:4px">
+        <input type="text" id="python" spellcheck="false">
+        <button id="btn-tester">Tester</button>
+      </div>
+      <div id="test-env"></div>
+    </div>
+    <label class="interrupteur"><input type="checkbox" id="diagnostic" checked> Afficher le diagnostic (seuils)</label>
+    <div class="ligne">
+      <button id="btn-lancer" class="primaire">Enregistrer et lancer</button>
+      <button id="btn-arreter" class="danger" disabled>Arrêter</button>
+      <button id="btn-sortie">Ouvrir la sélection</button>
+      <button id="btn-planche">Planche contact</button>
+    </div>
+    <pre id="journal">Le journal de l'exécution s'affichera ici.</pre>
+  </aside>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const JETON = "__JETON__";
+const $ = (id) => document.getElementById(id);
+const S = { schema: [], profils: [], chemin: "", donnees: {}, herite: false, genere: true, sale: false, confirme: new Set(), total: 0, minuteur: null };
+
+// ---------------------------------------------------------------- utilitaires
+async function api(chemin, corps) {
+  const opts = { headers: { "X-Jeton": JETON } };
+  if (corps !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(corps); }
+  const r = await fetch(chemin, opts);
+  const j = await r.json().catch(() => ({ erreur: "Réponse invalide du serveur" }));
+  if (!r.ok || j.erreur) throw new Error(j.erreur || r.statusText);
+  return j;
+}
+let toastMinuteur;
+function toast(msg, erreur = false) {
+  const t = $("toast"); t.textContent = msg; t.className = "visible" + (erreur ? " erreur" : "");
+  clearTimeout(toastMinuteur); toastMinuteur = setTimeout(() => t.className = "", erreur ? 6000 : 2500);
+}
+const clone = (v) => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+const el = (tag, attrs = {}, ...enfants) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of enfants) if (c !== null && c !== undefined) e.append(c);
+  return e;
+};
+const memo = { lire(k) { try { return localStorage.getItem(k); } catch { return null; } },
+               ecrire(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+function section(id, creer = true) {
+  let o = S.donnees;
+  for (const p of id.split(".")) { if (typeof o[p] !== "object" || o[p] === null) { if (!creer) return {}; o[p] = {}; } o = o[p]; }
+  return o;
+}
+function completer(obj, champs) {
+  for (const ch of champs) {
+    if (ch.type === "tables") {
+      if (!Array.isArray(obj[ch.cle])) obj[ch.cle] = [];
+      obj[ch.cle].forEach((it) => completer(it, ch.champs));
+    } else if (obj[ch.cle] === undefined && !ch.optionnel) obj[ch.cle] = clone(ch.defaut);
+    if (ch.type === "list" && typeof obj[ch.cle] === "string") obj[ch.cle] = [obj[ch.cle]];
+  }
+}
+function marquerSale(v = true) { S.sale = v; $("sale").hidden = !v; }
+
+// ---------------------------------------------------------------- formulaire
+function valide(ch, v) {
+  if (ch.type === "int") return Number.isInteger(v);
+  if (ch.type === "float") return (ch.optionnel && v === null) || Number.isFinite(v);
+  if (ch.cle === "nom") return typeof v === "string" && v.trim() !== "";
+  if (ch.type === "list" && ch.cle === "description") return Array.isArray(v) && v.length > 0;
+  return true;
+}
+
+function champ(ch, obj, apresChangement) {
+  const id = "c" + Math.random().toString(36).slice(2, 9);
+  const aide = ch.aide ? el("div", { class: "aide" }, ch.aide) : null;
+  const changer = (v, input) => {
+    obj[ch.cle] = v; marquerSale();
+    if (input) input.classList.toggle("err", !valide(ch, v));
+    if (apresChangement) apresChangement();
+  };
+  if (ch.type === "bool") {
+    const cb = el("input", { type: "checkbox", id });
+    cb.checked = !!obj[ch.cle];
+    cb.addEventListener("change", () => changer(cb.checked));
+    return el("div", { class: "champ" + (ch.cle === "activer" ? " toujours" : "") },
+      el("label", { class: "interrupteur", for: id }, cb, ch.label), aide);
+  }
+  let input;
+  if (ch.type === "int" || ch.type === "float") {
+    input = el("input", { type: "number", id, step: ch.type === "int" ? 1 : (ch.step ?? "any"), min: ch.min, max: ch.max,
+                          placeholder: ch.optionnel ? "global" : undefined });
+    input.value = obj[ch.cle] ?? "";
+    input.addEventListener("input", () => {
+      const t = input.value.trim();
+      changer(t === "" ? (ch.optionnel ? null : NaN) : Number(t), input);
+    });
+  } else if (ch.type === "choice") {
+    input = el("select", { id });
+    const opts = [...ch.options]; if (!opts.some(o => o[0] === obj[ch.cle])) opts.push([obj[ch.cle], obj[ch.cle]]);
+    for (const [v, l] of opts) input.append(el("option", { value: v }, l));
+    input.value = obj[ch.cle];
+    input.addEventListener("change", () => changer(input.value));
+  } else if (ch.type === "list") {
+    const vals = obj[ch.cle] || [];
+    input = el("textarea", { id, rows: Math.min(8, Math.max(2, vals.length + 1)), spellcheck: "false" });
+    input.value = vals.join("\n");
+    input.addEventListener("input", () => changer(input.value.split("\n").map(s => s.trim()).filter(Boolean), input));
+  } else {
+    input = el("input", { type: "text", id, spellcheck: "false" });
+    input.value = obj[ch.cle] ?? "";
+    input.addEventListener("input", () => changer(input.value, input));
+  }
+  if (!valide(ch, obj[ch.cle])) input.classList.add("err");
+  return el("div", { class: "champ" + (ch.type === "list" ? " large" : "") },
+    el("label", { class: "titre", for: id }, ch.label), input, aide);
+}
+
+function blocTables(ch, obj, rafraichir) {
+  const conteneur = el("div", { class: "tables" });
+  const dessiner = () => {
+    conteneur.replaceChildren(el("label", { class: "titre" }, `${ch.label} (${obj[ch.cle].length})`));
+    if (!obj[ch.cle].length) conteneur.append(el("div", { class: "note" }, `Aucun(e) ${ch.nom_element} configuré(e).`));
+    obj[ch.cle].forEach((item, i) => {
+      const grille = el("div", { class: "grille" });
+      for (const sc of ch.champs) grille.append(champ(sc, item, rafraichir));
+      conteneur.append(el("div", { class: "item" },
+        el("div", { class: "item-tete" }, item.nom || `${ch.nom_element} ${i + 1}`,
+          el("button", { class: "lien danger", onclick: () => { obj[ch.cle].splice(i, 1); marquerSale(); dessiner(); rafraichir(); } }, "Supprimer")),
+        grille));
+    });
+    conteneur.append(el("button", { onclick: () => {
+      const nv = {}; completer(nv, ch.champs);
+      const existants = new Set(obj[ch.cle].map(x => x.nom));
+      let n = 1; while (existants.has(`${nv.nom}${n}`)) n++; nv.nom = `${nv.nom}${n}`;
+      obj[ch.cle].push(nv); marquerSale(); dessiner(); rafraichir();
+    } }, `+ Ajouter un(e) ${ch.nom_element}`));
+  };
+  dessiner();
+  return conteneur;
+}
+
+function carte(sec) {
+  const obj = section(sec.id);
+  const badge = el("span", { class: "badge" });
+  const details = el("details", { class: "carte", open: !sec.avance || undefined });
+  const corps = el("div", { class: "corps" });
+  const extra = el("div");
+  const rafraichir = () => {
+    if (sec.interrupteur) {
+      const on = !!obj[sec.interrupteur];
+      badge.textContent = on ? "activé" : "désactivé"; badge.classList.toggle("on", on);
+      details.classList.toggle("inactif", !on);
+    }
+    if (sec.id === "score") {
+      const somme = ["poids_esthetique", "poids_nettete_visage", "poids_cadrage_yeux", "poids_ambiance"]
+        .reduce((a, k) => a + (Number(obj[k]) || 0), 0);
+      const alerte = Math.abs(somme - 1) > 0.05;
+      extra.replaceChildren(el("div", { class: "somme" + (alerte ? " alerte" : "") },
+        `Somme des 4 poids : ${somme.toFixed(2)}` + (alerte ? " — 1.00 recommandé" : " ✓")));
+    }
+    if (sec.id === "reconnaissance_visages" || sec.id === "detection_elements") {
+      const cibles = obj.cibles || [], nObl = cibles.filter(c => c.obligatoire).length;
+      badge.textContent += ` · ${cibles.length} cible(s), ${nObl} obligatoire(s)`;
+    }
+  };
+  const grille = el("div", { class: "grille" }), grilleAvancee = el("div", { class: "grille" });
+  for (const ch of sec.champs) {
+    const noeud = ch.type === "tables" ? blocTables(ch, obj, rafraichir) : champ(ch, obj, rafraichir);
+    (ch.avance ? grilleAvancee : grille).append(noeud);
+  }
+  if (sec.aide) corps.append(el("div", { class: "note" }, sec.aide));
+  corps.append(grille, extra);
+  if (grilleAvancee.children.length)
+    corps.append(el("details", { style: "margin-top:12px" }, el("summary", { class: "note", style: "cursor:pointer" }, "Réglages avancés"), grilleAvancee));
+  details.append(el("summary", {}, sec.titre, sec.interrupteur || sec.id.endsWith("visages") ? badge : null), corps);
+  rafraichir();
+  return details;
+}
+
+function dessinerFormulaire() {
+  const f = $("formulaire"); f.replaceChildren();
+  if (S.herite) f.append(el("div", { class: "note" },
+    "Ce profil hérite d'un autre fichier (heriter_de). Les valeurs affichées sont les valeurs finales ; à l'enregistrement, le profil sera écrit en entier, sans héritage."));
+  let avance = false;
+  for (const sec of S.schema) {
+    if (sec.avance && !avance) { f.append(el("h2", { class: "groupe" }, "Réglages avancés")); avance = true; }
+    f.append(carte(sec));
+  }
+}
+
+// ---------------------------------------------------------------- fichiers
+function remplirProfils() {
+  const s = $("profil"); s.replaceChildren();
+  const liste = S.profils.includes(S.chemin) || !S.chemin ? S.profils : [S.chemin, ...S.profils];
+  for (const p of liste) s.append(el("option", { value: p }, p));
+  s.value = S.chemin;
+}
+async function charger(chemin) {
+  const r = await api("/api/config?chemin=" + encodeURIComponent(chemin));
+  S.chemin = r.chemin; S.donnees = r.donnees; S.herite = r.herite; S.genere = r.genere;
+  for (const sec of S.schema) completer(section(sec.id), sec.champs);
+  remplirProfils(); dessinerFormulaire(); marquerSale(false);
+  memo.ecrire("pc.profil", S.chemin);
+}
+function erreursValidation() {
+  const erreurs = [];
+  const verifier = (obj, champs, prefixe) => {
+    for (const ch of champs) {
+      if (ch.type === "tables") {
+        const noms = obj[ch.cle].map(x => x.nom);
+        obj[ch.cle].forEach((it, i) => verifier(it, ch.champs, `${prefixe} › ${it.nom || ch.nom_element + " " + (i + 1)}`));
+        const doublons = noms.filter((n, i) => noms.indexOf(n) !== i);
+        if (doublons.length) erreurs.push(`${prefixe} : nom en double « ${doublons[0]} »`);
+      } else if (!valide(ch, obj[ch.cle])) erreurs.push(`${prefixe} › ${ch.label}`);
+    }
+  };
+  for (const sec of S.schema) verifier(section(sec.id), sec.champs, sec.titre);
+  return erreurs;
+}
+async function enregistrer(chemin = S.chemin, nouveau = false) {
+  const erreurs = erreursValidation();
+  if (erreurs.length) { toast("Valeurs invalides :\n" + erreurs.slice(0, 6).join("\n"), true); return false; }
+  if (!nouveau && (!S.genere || S.herite) && !S.confirme.has(chemin)) {
+    const raisons = [];
+    if (!S.genere) raisons.push("les commentaires détaillés du fichier seront remplacés par des commentaires courts");
+    if (S.herite) raisons.push("l'héritage (heriter_de) sera remplacé par la configuration complète");
+    if (!confirm(`Enregistrer ${chemin} :\n- ${raisons.join("\n- ")}\n\nAstuce : « Enregistrer sous… » crée un nouveau profil et garde l'original intact.\n\nContinuer ?`)) return false;
+    S.confirme.add(chemin);
+  }
+  const r = await api("/api/enregistrer", { chemin, donnees: S.donnees, nouveau });
+  S.profils = r.profils; S.chemin = r.chemin; S.genere = true; S.herite = false;
+  remplirProfils(); marquerSale(false); dessinerFormulaire();
+  memo.ecrire("pc.profil", S.chemin);
+  toast(`Enregistré : ${r.chemin}`);
+  return true;
+}
+
+// ---------------------------------------------------------------- exécution
+function statut(texte, cls = "") { const s = $("statut"); s.textContent = texte; s.className = cls; }
+async function suivre() {
+  try {
+    const j = await api("/api/journal?depuis=" + S.total);
+    const pre = $("journal");
+    if (j.lignes.length) {
+      const enBas = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      if (S.total === 0) pre.textContent = "";
+      pre.textContent += j.lignes.join("\n") + "\n";
+      S.total = j.total;
+      if (enBas) pre.scrollTop = pre.scrollHeight;
+    }
+    $("btn-lancer").disabled = j.en_cours; $("btn-arreter").disabled = !j.en_cours;
+    if (j.en_cours) statut("En cours…", "run");
+    else if (j.code === 0) statut("Terminé", "ok");
+    else if (j.code !== null) statut(`Échec (code ${j.code})`, "ko");
+    if (!j.en_cours && S.minuteur) { clearInterval(S.minuteur); S.minuteur = null; }
+    return j;
+  } catch (e) { statut("Serveur injoignable", "ko"); clearInterval(S.minuteur); S.minuteur = null; }
+}
+async function lancer() {
+  if (S.sale && !(await enregistrer())) return;
+  memo.ecrire("pc.python", $("python").value.trim());
+  await api("/api/lancer", { chemin: S.chemin, python: $("python").value.trim(), diagnostic: $("diagnostic").checked });
+  S.total = 0; $("journal").textContent = "";
+  if (!S.minuteur) S.minuteur = setInterval(suivre, 700);
+  suivre();
+}
+const action = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message, true); } };
+
+// ---------------------------------------------------------------- démarrage
+$("profil").addEventListener("change", action(async () => {
+  const cible = $("profil").value;
+  if (S.sale && !confirm("Abandonner les modifications non enregistrées ?")) { $("profil").value = S.chemin; return; }
+  await charger(cible);
+}));
+$("btn-recharger").addEventListener("click", action(async () => {
+  if (S.sale && !confirm("Abandonner les modifications non enregistrées ?")) return;
+  await charger(S.chemin);
+}));
+$("btn-enregistrer").addEventListener("click", action(() => enregistrer()));
+$("btn-enregistrer-sous").addEventListener("click", action(async () => {
+  const dossier = S.chemin.includes("/") ? S.chemin.slice(0, S.chemin.lastIndexOf("/") + 1) : "";
+  let nom = prompt("Nom du nouveau profil (créé dans le même dossier, pour garder les chemins relatifs valides) :", "config_nouveau.toml");
+  if (!nom) return;
+  nom = nom.trim().replace(/[\\/]/g, "_"); if (!nom.toLowerCase().endsWith(".toml")) nom += ".toml";
+  await enregistrer(dossier + nom, true);
+}));
+$("btn-lancer").addEventListener("click", action(lancer));
+$("btn-arreter").addEventListener("click", action(() => api("/api/arreter", {})));
+$("btn-sortie").addEventListener("click", action(() => api("/api/ouvrir_sortie", { chemin: S.chemin })));
+$("btn-planche").addEventListener("click", action(() => api("/api/ouvrir_planche", { chemin: S.chemin })));
+$("btn-tester").addEventListener("click", action(async () => {
+  const t = $("test-env"); t.textContent = "Test en cours (peut prendre quelques secondes)…"; t.style.color = "";
+  const python = $("python").value.trim();
+  const r = await api("/api/tester", { python });
+  memo.ecrire("pc.python", python);
+  t.textContent = (r.ok ? "✓ " : "✗ ") + r.message; t.style.color = r.ok ? "var(--ok)" : "var(--danger)";
+}));
+window.addEventListener("beforeunload", (e) => { if (S.sale) { e.preventDefault(); e.returnValue = ""; } });
+
+(async () => {
+  try {
+    const etat = await api("/api/etat");
+    S.schema = etat.schema; S.profils = etat.profils;
+    $("python").value = memo.lire("pc.python") || etat.python;
+    const memorise = memo.lire("pc.profil");
+    const depart = S.profils.includes(memorise) ? memorise : etat.defaut;
+    if (!depart) { $("formulaire").textContent = "Aucun fichier .toml trouvé dans " + etat.dossier; return; }
+    await charger(depart);
+    const j = await suivre();
+    if (j && j.en_cours && !S.minuteur) S.minuteur = setInterval(suivre, 700);
+  } catch (e) { toast(e.message, true); }
+})();
+</script>
+</body>
+</html>

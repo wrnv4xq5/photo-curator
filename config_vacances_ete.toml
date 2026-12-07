@@ -1,0 +1,166 @@
+# Profil Photo Curator - généré par interface.py
+# Tous les chemins relatifs partent du dossier de ce fichier.
+
+[chemins]
+# Scanné récursivement. Relatif au fichier de config.
+source = "./photos"
+# VIDÉ puis recréé à chaque exécution.
+sortie = "selection_vacances_ete"
+# Gardez le même pour réutiliser les calculs GPU.
+cache = "scores_cache.json"
+
+[album]
+# ~60 petit livre · 120-150 album annuel
+cible_photos_total = 80
+# Rythme souple ; 999 = désactivé (séjour court).
+guide_par_mois = 999
+# 0.02 souple · 0.045 équilibré · 0.08 strict
+penalite_surcharge_mois = 0.045
+# 0 désactivé · 0.03 équilibré · 0.06 fort
+bonus_mois_creux = 0.0
+# Un mois est « creux » sous ce nombre de photos.
+seuil_mois_creux = 5
+# 1.0 aucune contrainte · 0.75 équilibré · 0.5 moitié/moitié
+max_ratio_portrait = 0.6
+
+[diversite]
+# 1 événements courts · 2 équilibré · 4 journées entières
+seuil_evenement_heures = 1.5
+# 2 souple · 10 équilibré · 30 strict
+ecart_minutes_min = 5.0
+# 0.90 souple · 0.85 équilibré · 0.80 strict
+seuil_similarite_clip = 0.88
+
+[score]
+poids_esthetique = 0.4
+poids_nettete_visage = 0.2
+poids_cadrage_yeux = 0.1
+poids_ambiance = 0.3
+# 0 neutre · 0.04 équilibré · 0.08 fort
+bonus_groupe = 0.04
+# Fichiers dont le nom contient le marqueur.
+bonus_mode_portrait = 0.02
+marqueur_mode_portrait = ".PORTRAIT"
+
+[score.ambiance]
+# Un prompt par ligne, en anglais de préférence.
+prompts_positifs = [
+    "a joyful summer holiday moment outdoors",
+    "people laughing at the beach",
+    "a beautiful sunny landscape",
+]
+# Un prompt par ligne.
+prompts_negatifs = [
+    "a blurry, dark, or unremarkable indoor snapshot",
+    "a photo of a screen or a document",
+]
+decalage = 0.12
+amplitude = 0.3
+
+[reconnaissance_visages]
+# Désactivé : les poids visage sont redistribués.
+activer = true
+# 0.52 souple · 0.60 équilibré · 0.68 strict
+seuil_reconnaissance = 0.6
+# Fraction de l'image : 0.002 souple · 0.004 équilibré · 0.01 strict
+taille_min_visage = 0.004
+# Coché = garde uniquement les photos sans visage (plus grand que la taille minimale).
+exclure_visages = false
+# Si plusieurs sont obligatoires.
+mode_obligatoires = "au_moins_un"
+
+[[reconnaissance_visages.cibles]]
+# Tag ajouté au nom des fichiers exportés.
+nom = "Kid 1"
+# 1 à 3 portraits nets, de face, en solo. Chemin relatif au fichier de config.
+dossier_modeles = "./photos/reference_visage_1/"
+# Coché = filtre strict ; décoché = simple bonus.
+obligatoire = true
+# 0.05 léger · 0.12 fort · 0.20 quasi prioritaire
+bonus = 0.0
+
+[[reconnaissance_visages.cibles]]
+# Tag ajouté au nom des fichiers exportés.
+nom = "Kid 2"
+# 1 à 3 portraits nets, de face, en solo. Chemin relatif au fichier de config.
+dossier_modeles = "./photos/reference_visage_2/"
+# Coché = filtre strict ; décoché = simple bonus.
+obligatoire = false
+# 0.05 léger · 0.12 fort · 0.20 quasi prioritaire
+bonus = 0.05
+
+[detection_elements]
+# Recherche via les embeddings CLIP déjà en cache.
+activer = true
+# Si plusieurs sont obligatoires.
+mode_obligatoires = "au_moins_un"
+
+[[detection_elements.cibles]]
+# Tag ajouté au nom des fichiers exportés.
+nom = "mer"
+# Une légende en anglais par ligne (moyennées), ex : a photo of the sea
+description = ["a photo of the sea", "a photo of a beach with waves"]
+# 0.22 souple · 0.25 équilibré · 0.28 strict
+seuil = 0.23
+# Coché = filtre ; décoché = simple bonus.
+obligatoire = false
+# Points ajoutés si l'élément est détecté (négatif = pénalité).
+bonus = 0.06
+
+[[detection_elements.cibles]]
+# Tag ajouté au nom des fichiers exportés.
+nom = "coucher-de-soleil"
+# Une légende en anglais par ligne (moyennées), ex : a photo of the sea
+description = ["a photo of a sunset", "an orange sky at dusk"]
+# 0.22 souple · 0.25 équilibré · 0.28 strict
+seuil = 0.24
+# Coché = filtre ; décoché = simple bonus.
+obligatoire = false
+# Points ajoutés si l'élément est détecté (négatif = pénalité).
+bonus = 0.04
+
+[[detection_elements.cibles]]
+# Tag ajouté au nom des fichiers exportés.
+nom = "Piscine"
+# Une légende en anglais par ligne (moyennées), ex : a photo of the sea
+description = ["a swimming pool", "a photo of a swimming pool", "a photo of someone swimming"]
+# 0.22 souple · 0.25 équilibré · 0.28 strict
+seuil = 0.25
+# Coché = filtre ; décoché = simple bonus.
+obligatoire = false
+# Points ajoutés si l'élément est détecté (négatif = pénalité).
+bonus = 0.5
+
+[scan]
+# Une par ligne.
+extensions = [".jpg", ".jpeg", ".png", ".webp"]
+# Noms de dossiers, un par ligne.
+dossiers_ignores = [".venv", ".git", "__pycache__"]
+# Fins de nom de fichier, une par ligne.
+suffixes_ignores = [".PORTRAIT.ORIGINAL.jpg"]
+
+[modeles]
+# auto, cuda ou cpu
+device = "auto"
+# [CACHE] changer de modèle impose un nouveau cache.
+clip_modele = "ViT-B/32"
+# [CACHE] métrique pyiqa.
+metrique_esthetique = "clipiqa+"
+# [CACHE]
+max_dim_eval = 768
+# [CACHE]
+max_dim_detection_visages = 1024
+sauvegarde_cache_toutes_les = 50
+
+[analyse_visage]
+taille_crop_nettete = 128
+variance_laplacien_ref = 650.0
+taille_min_crop_px = 20
+facteur_frontalite = 1.4
+ecart_type_yeux_ref = 42.0
+rayon_patch_yeux = 0.22
+poids_frontalite = 0.55
+poids_yeux_ouverts = 0.45
+poids_pose_cadrage = 0.65
+poids_taille_cadrage = 0.35
+taille_reference = 12.0
