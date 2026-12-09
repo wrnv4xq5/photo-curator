@@ -45,6 +45,14 @@ from toml_common import OUTPUT_MARKER, ConfigError, read_toml, resolve_path
 # Heavy libraries (torch, clip, pyiqa, facenet_pytorch) are imported on demand
 # so that only what is actually needed gets loaded.
 
+# AMD GPUs (ROCm): by default MIOpen tunes its kernels the first time it meets a
+# new image size / batch size pair, which costs seconds each time. Photos come in
+# many sizes, so a first run spent most of its time tuning (~2 s per photo for
+# the aesthetic score instead of ~0.1 s). FAST mode skips the tuning, at the same
+# speed in our measurements. Set before torch is imported; ignored off ROCm; an
+# explicit MIOPEN_FIND_MODE in the environment wins.
+os.environ.setdefault("MIOPEN_FIND_MODE", "FAST")
+
 REQUIRED_MODES = {"any", "all"}
 # Mood reference used when no negative prompt is given.
 NEUTRAL_PROMPTS = ["a photo", "a picture"]
