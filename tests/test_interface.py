@@ -3,6 +3,9 @@
 import re
 import subprocess
 import sys
+import time
+
+import pytest
 
 import interface
 from conftest import REPO_CONFIG, ROOT
@@ -173,3 +176,39 @@ def test_path_info(tmp_path, monkeypatch):
     assert e["exists"] and e["is_dir"] and e["photos"] == 2 and e["complete"]
     e = interface.path_info("missing", "p.toml")
     assert not e["exists"] and e["photos"] is None
+
+
+# --- Stop button ------------------------------------------------------------------------
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX signals")
+def test_stop_lets_the_script_save(monkeypatch):
+    code = ("import signal, sys, time\n"
+            "def stop(*_):\n"
+            "    print('saved', flush=True); sys.exit(130)\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+            "print('started', flush=True)\n"
+            "time.sleep(30)\n")
+    run = interface.Run()
+    run.start([sys.executable, "-c", code])
+    deadline = time.time() + 10
+    while "started" not in run.log(0)["lines"] and time.time() < deadline:
+        time.sleep(0.05)
+    run.stop()
+    while run.log(0)["code"] is None and time.time() < deadline:
+        time.sleep(0.05)
+    log = run.log(0)
+    assert log["code"] == 130 and "saved" in log["lines"]
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX signals")
+def test_stop_kills_a_stuck_script():
+    run = interface.Run()
+    run.start([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+               "print('started', flush=True); time.sleep(30)"])
+    deadline = time.time() + 10
+    while "started" not in run.log(0)["lines"] and time.time() < deadline:
+        time.sleep(0.05)
+    run.stop(grace_s=0.3)
+    while run.log(0)["code"] is None and time.time() < deadline:
+        time.sleep(0.05)
+    assert run.log(0)["code"] == -9

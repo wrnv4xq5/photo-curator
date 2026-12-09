@@ -84,6 +84,14 @@ sparse_month_threshold = 5
 #   1.0 = no constraint | 0.75 = balanced | 0.5 = half/half at most
 max_portrait_ratio = 0.75
 
+# Photos forced into the album, or kept out of it. One entry per photo: the
+# file name, or its path relative to `source` when several photos share a
+# name. Wildcards are accepted: "2024/06/*", "IMG_12*.jpg" (case-insensitive).
+# Forced photos skip every filter and count towards `target_photo_count`.
+# Tip: copy the names from the contact sheet.
+always_include = []
+never_include = []
+
 
 # ------------------------------------------------------------------------------
 [diversity]

@@ -17,12 +17,15 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fnmatch
 import html
 import io
 import json
 import math
+import os
 import re
 import shutil
+import signal
 import sys
 import time
 from collections import defaultdict
@@ -193,6 +196,9 @@ class Config:
     loader_threads: int = 4
     # face analysis
     analysis: dict[str, float] = field(default_factory=dict)
+    # album: photos forced in / kept out (file names, paths relative to the source, or patterns)
+    always_include: list[str] = field(default_factory=list)
+    never_include: list[str] = field(default_factory=list)
 
 
 FACE_ANALYSIS_KEYS = {
@@ -300,6 +306,8 @@ def load_config(path: Path) -> Config:
         batch_size=max(1, md.int("batch_size", 16)),
         loader_threads=max(1, md.int("loader_threads", 4)),
         analysis=analysis,
+        always_include=al.str_list("always_include", []),
+        never_include=al.str_list("never_include", []),
     )
     validate_config(cfg)
     return cfg
@@ -330,6 +338,10 @@ def validate_config(cfg: Config):
         if _is_within(p.reference_dir, cfg.output):
             raise ConfigError(f"[paths] output must not contain the reference_dir of '{p.name}'")
     check_output_dir(cfg.output)
+
+    both = set(cfg.always_include) & set(cfg.never_include)
+    if both:
+        raise ConfigError(f"[album] listed in both always_include and never_include: {', '.join(sorted(both))}")
 
     if cfg.faces_enabled and cfg.exclude_faces:
         required = [p.name for p in cfg.people if p.required]
@@ -369,25 +381,93 @@ def check_output_dir(output: Path):
 # 2. CACHE
 # ==============================================================================
 
+# Embeddings are stored as base64 float16 ("f16:..."): ~6x smaller than a JSON
+# list of floats, with a precision (~1e-4) well below what the scores need.
+F16_PREFIX = "f16:"
+
+
+def _encode_vector(v) -> str:
+    return F16_PREFIX + base64.b64encode(np.asarray(v, dtype="<f2").tobytes()).decode("ascii")
+
+
+def _decode_vector(v):
+    if isinstance(v, str) and v.startswith(F16_PREFIX):
+        return np.frombuffer(base64.b64decode(v[len(F16_PREFIX):]), dtype="<f2").astype(np.float32).tolist()
+    return v  # plain list (caches from earlier versions)
+
+
+def _map_vectors(entry: dict, fn) -> dict:
+    out = dict(entry)
+    if "clip_emb" in out:
+        out["clip_emb"] = fn(out["clip_emb"])
+    if isinstance(out.get("face_details"), list):
+        out["face_details"] = [dict(f, emb=fn(f["emb"])) if "emb" in f else f for f in out["face_details"]]
+    return out
+
+
 def load_cache(path: Path) -> dict:
-    if path.exists():
-        try:
-            cache = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as e:
-            print(f"Warning: unreadable cache ({e}), it will be rebuilt.")
-            return {}
-        for entry in cache.values():  # caches from earlier versions
-            if isinstance(entry, dict) and "mois" in entry:
-                entry.setdefault("month", entry["mois"])
-                del entry["mois"]
-        return cache
-    return {}
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("not a JSON object")
+    except Exception as e:
+        backup = path.with_suffix(path.suffix + ".bak")
+        path.replace(backup)
+        print(f"Warning: unreadable cache ({e}). It was kept as {backup.name} and a new one will be built.")
+        return {}
+    cache = {}
+    for key, entry in raw.items():
+        if not isinstance(entry, dict):
+            continue
+        if "mois" in entry:  # caches from earlier versions
+            entry.setdefault("month", entry["mois"])
+            del entry["mois"]
+        cache[key] = _map_vectors(entry, _decode_vector)
+    return cache
 
 
 def save_cache(path: Path, cache: dict):
+    data = {k: _map_vectors(e, _encode_vector) for k, e in cache.items()}
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(cache, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(path)
+
+
+def cache_key(path: Path, cfg: Config) -> str:
+    """Cache key of a photo: its path relative to the cache file's folder.
+
+    Profiles sharing a cache see the same key for the same photo, and two
+    photos with the same name in different folders get their own entries.
+    """
+    try:
+        return Path(os.path.relpath(path, cfg.cache.parent)).as_posix()
+    except ValueError:  # Windows: another drive
+        return path.as_posix()
+
+
+def migrate_cache_keys(cache: dict, images: list[Path], cfg: Config) -> int:
+    """Move entries keyed by bare file name (earlier versions) to their path key.
+
+    A name shared by several photos cannot be attributed: that entry is
+    dropped and the photos are analysed again. Returns the number of moved entries.
+    """
+    by_name: dict[str, list[Path]] = defaultdict(list)
+    for img in images:
+        by_name[img.name].append(img)
+    moved = 0
+    for name, paths in by_name.items():
+        if name not in cache or "/" in name:
+            continue
+        keys = [cache_key(p, cfg) for p in paths]
+        if name in keys:  # the photo sits right next to the cache: the key is already right
+            continue
+        entry = cache.pop(name)
+        if len(paths) == 1 and keys[0] not in cache:
+            cache[keys[0]] = entry
+            moved += 1
+    return moved
 
 
 # ==============================================================================
@@ -409,9 +489,32 @@ def open_image(img_path: Path) -> Image.Image:
         return ImageOps.exif_transpose(img).convert("RGB")
 
 
-def read_metadata(img_path: Path) -> tuple[datetime, int, bool]:
-    """(capture date, EXIF orientation, is_portrait) without decoding pixels."""
-    dt, orientation = None, 1
+# Dates written in file names by phones and apps: PXL_20240512_153012345.jpg,
+# IMG_20240512_153012.jpg, Screenshot_2024-05-12-15-30-12.png, IMG-20240512-WA0001.jpg…
+_NAME_DATETIME = re.compile(r"(?<!\d)((?:19|20)\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]?(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})")
+_NAME_DATE = re.compile(r"(?<!\d)((?:19|20)\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?!\d)")
+
+
+def date_from_name(name: str) -> tuple[datetime, bool] | None:
+    """(date, has_time) found in a file name, or None."""
+    for regex, has_time in ((_NAME_DATETIME, True), (_NAME_DATE, False)):
+        for m in regex.finditer(name):
+            try:
+                dt = datetime(*map(int, m.groups()))
+            except ValueError:
+                continue
+            if dt.year <= datetime.now().year + 1:
+                return dt, has_time
+    return None
+
+
+def read_metadata(img_path: Path) -> tuple[datetime, int, bool, str]:
+    """(capture date, EXIF orientation, is_portrait, date source) without decoding pixels.
+
+    Date source: "exif", then "name" (date written in the file name), then
+    "file" (modification date: unreliable once photos have been copied).
+    """
+    dt, orientation, source = None, 1, "exif"
     with Image.open(img_path) as img:
         w, h = img.size
         try:
@@ -425,8 +528,16 @@ def read_metadata(img_path: Path) -> tuple[datetime, int, bool]:
     if orientation in ROTATED_ORIENTATIONS:
         w, h = h, w
     if dt is None:
-        dt = datetime.fromtimestamp(img_path.stat().st_mtime)
-    return dt, orientation, h > w
+        mtime = datetime.fromtimestamp(img_path.stat().st_mtime)
+        found = date_from_name(img_path.stem)
+        if found is None:
+            dt, source = mtime, "file"
+        else:
+            dt, has_time = found
+            source = "name"
+            if not has_time:  # date only: keep the file's time if it is the same day, else noon
+                dt = mtime if mtime.date() == dt.date() else dt.replace(hour=12)
+    return dt, orientation, h > w, source
 
 
 def _duration(s: float) -> str:
@@ -716,11 +827,13 @@ def fill_metadata(img_path: Path, entry: dict) -> None:
     the photo is rotated, its pixel-based values are dropped so they get
     recomputed on the straightened image.
     """
-    dt, orientation, portrait = read_metadata(img_path)
+    dt, orientation, portrait, source = read_metadata(img_path)
     old_version = "orientation" not in entry
-    if old_version or "timestamp" not in entry:
+    if old_version or "timestamp" not in entry or "date_source" not in entry:
         entry["timestamp"] = dt.isoformat()
-    if old_version or "month" not in entry:
+        entry["month"] = dt.strftime("%Y-%m")
+        entry["date_source"] = source
+    if "month" not in entry:
         entry["month"] = datetime.fromisoformat(entry["timestamp"]).strftime("%Y-%m")
     if old_version and orientation != 1:
         for key in ORIENTATION_DEPENDENT_KEYS:
@@ -774,16 +887,17 @@ def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callabl
     current one goes through the models.
     """
     to_compute: list[tuple[Path, dict]] = []
-    metadata_changed = False
+    metadata_changed = migrate_cache_keys(cache, images, cfg) > 0
     for img_path in images:
-        entry = cache.get(img_path.name, {})
-        if not all(k in entry for k in ("timestamp", "month", "orientation")):
+        key = cache_key(img_path, cfg)
+        entry = cache.get(key, {})
+        if not all(k in entry for k in ("timestamp", "month", "orientation", "date_source")):
             try:
                 fill_metadata(img_path, entry)
             except Exception as e:
                 print(f"Error on {img_path.name}: {e}")
                 continue
-            cache[img_path.name] = entry
+            cache[key] = entry
             metadata_changed = True
         if not entry_complete(entry, cfg):
             to_compute.append((img_path, entry))
@@ -843,6 +957,8 @@ class Candidate:
     emb: np.ndarray
     is_portrait: bool
     tags: str
+    rel: str = ""         # path relative to the source folder
+    forced: bool = False  # listed in always_include
     # Details for the contact sheet
     components: dict[str, Any] = field(default_factory=dict)
     reason: str = ""
@@ -877,6 +993,7 @@ def clean_tag(name: str) -> str:
 REJECT_ELEMENTS = "required elements missing"
 REJECT_FACES = "faces present (exclusion)"
 REJECT_PEOPLE = "required people missing"
+REJECT_LISTED = "listed in never_include"
 
 
 class Scorer:
@@ -892,7 +1009,8 @@ class Scorer:
         self.element_sims: dict[str, list[float]] = defaultdict(list)
         self.rejections = defaultdict(int)
 
-    def evaluate(self, img_path: Path, entry: dict) -> Candidate | None:
+    def evaluate(self, img_path: Path, entry: dict, force: bool = False) -> Candidate | None:
+        """Score a photo; None if a filter rejects it (`force`: filters are not applied)."""
         cfg, a = self.cfg, self.cfg.analysis
         emb = np.asarray(entry["clip_emb"], dtype=np.float32)
         tags: list[str] = []
@@ -904,13 +1022,15 @@ class Scorer:
             sim = float(np.dot(emb, el.vector))
             self.element_sims[el.name].append(sim)
             elements_found[el.name] = sim >= el.threshold
-        if not required_filter(elements_found, self.required_elements, cfg.elements_required_mode):
+        if not force and not required_filter(elements_found, self.required_elements, cfg.elements_required_mode):
             self.rejections[REJECT_ELEMENTS] += 1
             return None
 
         # --- Faces ---
         details = entry.get("face_details", []) if cfg.faces_enabled else []
-        if cfg.exclude_faces and any(d["area"] >= cfg.min_face_size for d in details):
+        # Faces large enough to count (tiny background faces are ignored).
+        significant = [d for d in details if d["area"] >= cfg.min_face_size]
+        if not force and cfg.exclude_faces and significant:
             self.rejections[REJECT_FACES] += 1
             return None
         people_found: dict[str, bool] = {}
@@ -925,7 +1045,7 @@ class Scorer:
             people_found[p.name] = ok
             face_per_person[p.name] = (sim_max, best)
 
-        if not required_filter(people_found, self.required_people, cfg.faces_required_mode):
+        if not force and not required_filter(people_found, self.required_people, cfg.faces_required_mode):
             self.rejections[REJECT_PEOPLE] += 1
             return None
 
@@ -972,7 +1092,7 @@ class Scorer:
                 tags.append(clean_tag(p.name))
                 if not p.required:
                     secondary_person_bonus = True
-        if not secondary_person_bonus and len(details) >= 2:
+        if not secondary_person_bonus and len(significant) >= 2:
             bonus.append(("group photo", cfg.group_bonus))
             tags.append("group")
 
@@ -1003,7 +1123,7 @@ class Scorer:
                 "mood": (mood_score, wm),
                 "base": score,
                 "bonus": bonus,
-                "face_count": len(details),
+                "face_count": len(significant),
                 "similarity": ref_sim,
                 "people": people_recognised,
                 "elements": elements_detected,
@@ -1018,6 +1138,7 @@ class Scorer:
 REASON_BEST_OF_EVENT = "Best photo of its event"
 REASON_EXTRA = "Another photo from an event already represented"
 REASON_FILLER = "Filler (portrait limit lifted)"
+REASON_FORCED = "Listed in always_include"
 
 
 def score_with_monthly_guide(c: Candidate, month_count: dict[str, int], cfg: Config) -> float:
@@ -1079,6 +1200,14 @@ def select(candidates: list[Candidate], cfg: Config) -> list[Candidate]:
             if chosen.is_portrait:
                 portraits += 1
 
+    # Photos listed in always_include come first, whatever the target and the filters;
+    # the other picks then avoid duplicating them.
+    for c in sorted((c for c in chrono if c.forced), key=lambda c: c.score, reverse=True):
+        c.reason = REASON_FORCED
+        selection.append(c)
+        ids.add(id(c))
+        month_count[c.month] += 1
+        portraits += c.is_portrait
     from_pool(best_of_events, respect_ratio=True, reason=REASON_BEST_OF_EVENT)
     if len(selection) < cfg.target_photo_count:
         from_pool(reserve, respect_ratio=True, reason=REASON_EXTRA)
@@ -1142,7 +1271,7 @@ h2{font-size:17px;margin:32px 0 12px;padding-bottom:6px;border-bottom:1px solid 
 h2 small{color:var(--muted);font-weight:normal}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
 figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
-figure a.img{display:block;background:var(--track);aspect-ratio:4/3}
+figure a.img{display:block;background:var(--track);aspect-ratio:4/3;overflow:hidden}
 figure img{width:100%;height:100%;object-fit:contain;display:block}
 figcaption{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -1225,7 +1354,7 @@ def _sheet_card(c: Candidate, name: str, rank: int, thumb: str | None = None) ->
 <div class="reason">{html.escape(c.reason)} <span class="date">· {html.escape(event)}</span></div>
 <div class="comp">{''.join(comp_rows)}</div>
 <div class="chips">{''.join(chips)}</div>
-<div class="file">{html.escape(c.path.name)}</div>
+<div class="file">{html.escape(c.rel or c.path.name)}</div>
 </figcaption>
 </figure>"""
 
@@ -1295,7 +1424,7 @@ def prepare_targets(cfg: Config, engine: Engine) -> bool:
                     return False
                 print(f"Warning: '{p.name}' ignored ({msg}).")
             else:
-                status = "required" if p.required else f"bonus +{p.bonus}"
+                status = "required" if p.required else f"bonus {p.bonus:+g}"
                 print(f"Person loaded: {p.name} ({status}, threshold {p.threshold})")
     elif cfg.exclude_faces:
         print("Info: face recognition is off, face exclusion is ignored.")
@@ -1305,7 +1434,7 @@ def prepare_targets(cfg: Config, engine: Engine) -> bool:
     if cfg.elements_enabled:
         for el in cfg.elements:
             el.vector = normalize(engine.encode_texts(el.descriptions))
-            status = "required" if el.required else f"bonus +{el.bonus}"
+            status = "required" if el.required else f"bonus {el.bonus:+g}"
             print(f"Element loaded: {el.name} ({status}, threshold {el.threshold})")
     return True
 
@@ -1335,6 +1464,22 @@ def print_diagnostic(scorer: Scorer, n_images: int):
     print(f"Photos analysed: {n_images}")
 
 
+def listed(rel: str, patterns: list[str]) -> list[str]:
+    """Patterns of a list (always_include / never_include) that match a photo.
+
+    A pattern is a file name or a path relative to the source folder, with
+    optional wildcards (* ?), case-insensitive: "IMG_1234.jpg", "2024/06/*".
+    """
+    rel = rel.lower()
+    name = rel.rsplit("/", 1)[-1]
+    return [p for p in patterns
+            if fnmatch.fnmatchcase(rel, p.replace("\\", "/").lower()) or fnmatch.fnmatchcase(name, p.lower())]
+
+
+def _interrupt(_signum, _frame):
+    raise KeyboardInterrupt
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Automatic photo selection for an album, driven by a TOML profile.")
     parser.add_argument("-c", "--config", default="config.toml", type=Path,
@@ -1349,6 +1494,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Invalid configuration: {e}", file=sys.stderr)
         return 2
 
+    # The interface's Stop button sends SIGTERM (CTRL_BREAK on Windows): handled
+    # like Ctrl+C, so the cache is saved before leaving.
+    signal.signal(signal.SIGTERM, _interrupt)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _interrupt)
+    try:
+        return _run(cfg, args.diagnostic)
+    except KeyboardInterrupt:
+        print("Interrupted.")
+        return 130
+
+
+def _run(cfg: Config, diagnostic: bool) -> int:
     print(f"Configuration: {cfg.file}")
     images = list_images(cfg)
     if not images:
@@ -1364,27 +1522,48 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     cache = load_cache(cfg.cache)
-    try:
-        fill_cache(images, cache, cfg, lambda: engine)
-    except KeyboardInterrupt:
-        return 130
+    fill_cache(images, cache, cfg, lambda: engine)
 
     scorer = Scorer(cfg, mood_vector(cfg, engine))
     candidates = []
+    used: set[str] = set()
+    n_forced = n_banned = 0
     for img_path in images:
-        entry = cache.get(img_path.name)
+        rel = img_path.relative_to(cfg.source).as_posix()
+        banned = listed(rel, cfg.never_include)
+        if banned:
+            used.update(banned)
+            n_banned += 1
+            scorer.rejections[REJECT_LISTED] += 1
+            continue
+        forced = listed(rel, cfg.always_include)
+        used.update(forced)
+        entry = cache.get(cache_key(img_path, cfg))
         if not entry or not entry_complete(entry, cfg):
+            if forced:
+                print(f"Warning: {rel} (always_include) could not be analysed, it is left out.")
             continue
         try:
-            c = scorer.evaluate(img_path, entry)
+            c = scorer.evaluate(img_path, entry, force=bool(forced))
         except Exception as e:
             print(f"Error on {img_path.name}: {e}")
             continue
         if c is not None:
+            c.rel, c.forced = rel, bool(forced)
+            n_forced += c.forced
             candidates.append(c)
 
+    for pattern in cfg.always_include + cfg.never_include:
+        if pattern not in used:
+            print(f"Warning: '{pattern}' (always_include / never_include) matches no photo.")
+    if cfg.always_include or cfg.never_include:
+        print(f"Always included: {n_forced} | never included: {n_banned}")
+    if n_forced > cfg.target_photo_count:
+        print(f"Warning: {n_forced} photos in always_include, more than target_photo_count "
+              f"({cfg.target_photo_count}): they are all kept, nothing else is picked.")
+
     print(f"\nValid candidates: {len(candidates)}/{len(images)}")
-    if args.diagnostic:
+    if diagnostic:
         print_diagnostic(scorer, len(images))
 
     selection = select(candidates, cfg)

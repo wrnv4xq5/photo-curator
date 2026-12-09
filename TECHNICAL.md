@@ -83,7 +83,7 @@ Photo Curator uses **four pretrained models**. It does no training and no fine-t
 #### Image pipeline (first pass)
 - Each photo is **decoded once** (Pillow), **rotated according to its EXIF orientation tag** (`ImageOps.exif_transpose`), converted to RGB, then handed to every model that still needs it. Decoding runs in `loader_threads` background threads, one batch ahead.
 - CLIP and CLIP-IQA+ run on **batches** of up to `batch_size` photos (CLIP-IQA+ batches photos whose downscaled size is identical, which is the common case for photos from the same camera). If a batch fails, it is retried photo by photo so a single bad file cannot block the others.
-- The date comes from EXIF `DateTimeOriginal` (Exif sub-IFD), then `DateTime`, then the file modification time.
+- The date comes from EXIF `DateTimeOriginal` (Exif sub-IFD), then `DateTime`, then a date written in the file name (`20240512_153012`, `2024-05-12-15-30-12`, `20240512` alone: the file's time is used if it is the same day, otherwise noon), then the file modification time. The source is stored in the cache as `date_source` (`exif`, `name`, `file`).
 - `device = "auto"` picks CUDA (NVIDIA, or AMD through ROCm), then Apple MPS, then CPU.
 
 #### CLIP ViT-B/32 (setting `[models] clip_model`)

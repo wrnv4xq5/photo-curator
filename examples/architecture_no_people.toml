@@ -1,0 +1,50 @@
+# Architecture / city walks: only photos WITHOUT people, buildings favoured.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos/city_trips"
+output = "../selections/architecture"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 50
+monthly_guide = 999
+sparse_month_bonus = 0.0
+
+[score]
+weight_aesthetic = 0.70
+weight_face_sharpness = 0.10
+weight_framing_eyes = 0.05
+weight_mood = 0.15
+group_bonus = 0.0
+
+[score.mood]
+positive_prompts = [
+    "a striking architecture photo with strong lines",
+    "a beautiful city street at golden hour",
+    "a symmetrical building facade",
+]
+negative_prompts = ["a blurry, tilted snapshot of a street", "a crowded tourist photo"]
+
+[face_recognition]
+enabled = true                  # needed to detect faces…
+exclude_faces = true            # …and reject every photo that shows one
+min_face_size = 0.002           # even small passers-by count
+targets = []                    # exclude_faces cannot be combined with required people
+
+[element_detection]
+enabled = true
+
+[[element_detection.targets]]
+name = "building"
+description = ["a photo of a building", "a photo of architecture"]
+threshold = 0.24
+required = false
+bonus = 0.06
+
+[[element_detection.targets]]
+name = "bridge"
+description = "a photo of a bridge"
+threshold = 0.25
+required = false
+bonus = 0.04

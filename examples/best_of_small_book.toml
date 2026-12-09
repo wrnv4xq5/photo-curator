@@ -1,0 +1,32 @@
+# A small "best of" book: 40 photos, only the very best, very little repetition.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos"
+output = "../selections/best_of"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 40
+monthly_guide = 4
+month_overload_penalty = 0.08   # strict: an even spread over the year
+sparse_month_bonus = 0.0
+max_portrait_ratio = 0.5        # half/half at most, for the layout
+
+[diversity]
+event_gap_hours = 4             # one photo per day out is enough
+min_gap_minutes = 30
+clip_similarity_threshold = 0.80  # strict: drop look-alike pictures
+
+[score]
+weight_aesthetic = 0.60         # beauty first
+weight_face_sharpness = 0.15
+weight_framing_eyes = 0.10
+weight_mood = 0.15
+
+[face_recognition]
+enabled = true
+targets = []                    # faces only feed the quality score
+
+[element_detection]
+enabled = false

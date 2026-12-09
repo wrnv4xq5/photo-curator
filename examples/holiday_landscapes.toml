@@ -1,0 +1,61 @@
+# One trip, landscapes only: no face recognition, the sea OR the mountains
+# must be in the picture, cars are gently pushed down.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos/2025_summer_trip"
+output = "../selections/summer_trip"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 60
+monthly_guide = 999             # a single trip: no monthly pacing
+sparse_month_bonus = 0.0
+max_portrait_ratio = 0.5        # mostly landscape pages
+
+[diversity]
+event_gap_hours = 1.5           # several outings per day
+min_gap_minutes = 3
+
+[score]
+# Face weights are moved onto aesthetics and mood automatically when faces are off.
+weight_aesthetic = 0.55
+weight_face_sharpness = 0.15
+weight_framing_eyes = 0.10
+weight_mood = 0.20
+
+[score.mood]
+positive_prompts = [
+    "a breathtaking landscape photo",
+    "a beautiful travel photo with great light",
+    "a golden hour photo over the sea or the mountains",
+]
+negative_prompts = ["a blurry or badly framed snapshot", "a dull grey photo of a parking lot"]
+
+[face_recognition]
+enabled = false
+
+[element_detection]
+enabled = true
+required_mode = "any"           # sea OR mountains
+
+[[element_detection.targets]]
+name = "sea"
+description = ["a photo of the sea", "a photo of a beach with waves"]
+threshold = 0.25
+required = true
+bonus = 0.05
+
+[[element_detection.targets]]
+name = "mountains"
+description = ["a photo of a mountain landscape", "a photo of snowy peaks"]
+threshold = 0.25
+required = true
+bonus = 0.05
+
+[[element_detection.targets]]
+name = "car"
+description = "a photo of a car"
+threshold = 0.26
+required = false
+bonus = -0.05                   # negative bonus = soft penalty

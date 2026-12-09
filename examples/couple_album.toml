@@ -1,0 +1,35 @@
+# Couple album: only photos where BOTH people appear.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos"
+output = "../selections/couple"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 80
+monthly_guide = 8
+
+[score]
+group_bonus = 0.0               # two faces is the norm here, not a bonus
+
+[face_recognition]
+enabled = true
+recognition_threshold = 0.60
+min_face_size = 0.004
+required_mode = "all"           # both required people must be recognised
+
+[[face_recognition.targets]]
+name = "alice"
+reference_dir = "../reference_faces/alice"
+required = true
+bonus = 0.0
+
+[[face_recognition.targets]]
+name = "bob"
+reference_dir = "../reference_faces/bob"
+required = true
+bonus = 0.0
+
+[element_detection]
+enabled = false

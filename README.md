@@ -4,6 +4,8 @@ A 100% local, GPU-accelerated Python script that automatically curates a cohesiv
 
 Instead of manually sorting through hundreds or thousands of candid shots, `photo_curator.py` evaluates every image locally using computer vision models and selects the sharpest, most expressive, and most diverse moments—without uploading a single photo to the cloud.
 
+![The Photo Curator interface: profile settings with presets, sliders and live folder checks](docs/screenshots/interface.png)
+
 > For a detailed list of every installed library and AI model (purpose, upstream GitHub / Hugging Face links, storage locations), see [TECHNICAL.md](TECHNICAL.md).
 
 ---
@@ -25,7 +27,8 @@ Instead of manually sorting through hundreds or thousands of candid shots, `phot
   * **Soft monthly pacing** (a guide, not a hard cap) and landscape/portrait balance for photo book printing.
 * **Persistent JSON Cache (`scores_cache.json`):** all heavy inference is cached. Tweaking weights, thresholds, people or elements and re-running takes **under 1 second**. Caches produced by the previous `photo2.py` are reused as-is.
 * **Contact sheet (`contact_sheet.html`):** every run writes an HTML page next to the exported photos, with a thumbnail of each pick, its score broken down (aesthetics, face sharpness, framing/eyes, mood × weights), its bonuses, monthly pacing adjustment, and *why* it was picked (best of its event, extra shot from an event, or portrait-ratio filler). The fastest way to tune thresholds.
-* **Phone photos handled correctly:** the EXIF orientation tag is applied before any analysis (portrait/landscape, face detection, scores), and the capture date is read from `DateTimeOriginal`.
+* **Phone photos handled correctly:** the EXIF orientation tag is applied before any analysis (portrait/landscape, face detection, scores), and the capture date is read from `DateTimeOriginal`. Photos without EXIF data (WhatsApp, screenshots…) get the date written in their file name (`IMG-20240512-WA0001.jpg`, `PXL_20240512_153012345.jpg`, `Screenshot_2024-05-12-15-30-12.png`) rather than the file's modification date, which changes whenever photos are copied.
+* **Your last word on the selection:** `always_include` forces photos into the album and `never_include` keeps them out (file names, paths or wildcards), straight from what you see on the contact sheet.
 * **Fast first run:** each photo is decoded once, in background threads, while the previous batch runs through CLIP and CLIP-IQA+ as a GPU batch. A progress bar (or, in the interface log, a progress line with remaining time) shows where it is.
 
 ---
@@ -172,6 +175,8 @@ YOUR_REPO/
 ├── requirements*.txt            # Pinned Python dependencies (used by the install scripts)
 ├── tests/                       # pytest suite (no GPU or model needed)
 ├── config.toml                  # Default, fully commented config (template)
+├── examples/                    # Ready-made profiles for common albums (see below)
+├── docs/screenshots/            # Images used in this README
 ├── person_a/
 │   ├── config.toml              # source = "." ; targets -> reference_faces
 │   ├── reference_faces/         # 1 to 3 clear solo portraits of Person A (auto-excluded from scan)
@@ -211,9 +216,25 @@ Selected photos are copied (never moved or deleted) into the output folder and p
 | `simXX` | Face similarity of the reference face (× 100) |
 | `sharpXX` | Face sharpness (× 100) |
 | person / element names | Every recognised person and detected element |
-| `group` | 2+ faces and no bonus person recognised |
+| `group` | 2+ faces above the minimum face size, and no bonus person recognised |
 
 The output folder also contains **`contact_sheet.html`**, a contact sheet of the selection (open it in any browser; thumbnails link to the full photos). It is grouped by month and shows, for each photo, the score components with their weights, the bonuses, the monthly pacing adjustment applied when it was picked, recognised people/elements and the selection reason.
+
+![Contact sheet of a holiday selection: thumbnails grouped by month, score breakdown, bonuses (sea, mountains, a car penalty) and the reason for each pick](docs/screenshots/contact-sheet.png)
+
+*The contact sheet for [`examples/holiday_landscapes.toml`](examples/holiday_landscapes.toml), with the sea or the mountains required and cars penalised (illustrations, not real photos). Thumbnails are embedded in the page, so it opens in any browser, including sandboxed ones (Flatpak, Snap).*
+
+### Forcing or excluding photos
+
+After looking at the contact sheet, you can overrule the selection in the `[album]` section of the profile (or in the **Album** section of the interface, one photo per line):
+
+```toml
+[album]
+always_include = ["IMG_1234.jpg", "2024/06/PXL_20240612_*"]   # always in the album
+never_include = ["2023/IMG_0001.jpg", "Screenshot_*"]          # never in the album
+```
+
+Each entry is a file name or a path relative to the `source` folder (as printed at the bottom of each card of the contact sheet), with optional `*` / `?` wildcards; case does not matter. Forced photos skip every filter (required people / elements, face exclusion), appear in the contact sheet as *Listed in always_include*, and count towards `target_photo_count`; the other picks avoid near-duplicates of them. An entry that matches no photo is reported in the log.
 
 > ⚠️ The output folder is **wiped and recreated** on every run. To make that safe, Photo Curator drops a `.photo_curator_output` marker file in it and **refuses to empty any non-empty folder without that marker** (an output folder from an older version, containing only `YYYY-MM_picNN_…` files and possibly `planche.html`, is still accepted). It also refuses an output folder that contains the source folder, the config, a reference folder or the cache. The folder gets its own `.gitignore` so selections are never committed by accident.
 
@@ -239,6 +260,15 @@ python interface.py --port 8765 --no-browser
 * Files written by the interface carry short comments; the first save over a hand-written file (or a profile using `inherit_from`, or one written with the French key names of earlier versions) asks for confirmation, because detailed comments and inheritance are replaced by the full configuration. Use **Save as…** to keep the original untouched.
 * The server listens on `127.0.0.1` only and every API call requires a random per-session token.
 
+| | |
+| :---: | :---: |
+| ![Score section: stacked bar of the four weights, sliders and presets](docs/screenshots/interface-score.png) | ![Face recognition: presets and the list of people, one summary line each](docs/screenshots/interface-people.png) |
+| **Score weights** — a stacked bar shows each criterion's share; presets or a slider for every bonus. | **People** — one line per person (required / bonus); click to edit. |
+| ![Built-in folder browser with shortcuts and breadcrumb](docs/screenshots/interface-browser.png) | ![A run in progress: progress bar with remaining time and the log drawer](docs/screenshots/interface-run.png) |
+| **Folder browser** — pick folders instead of typing paths. | **Run** — progress, remaining time and the full log. |
+| ![The interface in French with the dark theme](docs/screenshots/interface-fr-dark.png) | |
+| **Français** — EN / FR switch; follows the system's dark theme. | |
+
 ---
 
 ## Configuration (`config.toml`)
@@ -249,7 +279,7 @@ python interface.py --port 8765 --no-browser
 | :--- | :--- |
 | `[paths]` | Source folder, output folder, cache file. |
 | `[scan]` | Extensions, ignored folder names (`.venv`, `.git`…), ignored suffixes (`.PORTRAIT.ORIGINAL.jpg`). |
-| `[album]` | Album size (`target_photo_count`), soft monthly guide & penalty, quiet-month bonus, max portrait ratio. |
+| `[album]` | Album size (`target_photo_count`), soft monthly guide & penalty, quiet-month bonus, max portrait ratio, `always_include` / `never_include`. |
 | `[diversity]` | Event grouping window, minimum spacing between shots, CLIP duplicate threshold. |
 | `[score]` | The 4 quality weights (`weight_aesthetic`, `weight_face_sharpness`, `weight_framing_eyes`, `weight_mood`), group & Portrait-mode bonuses. |
 | `[score.mood]` | Positive / negative CLIP prompts that define the "mood" criterion. |
@@ -284,6 +314,25 @@ With no usable face (recognition off, or no face on the photo), `weight_face_sha
 ---
 
 ## Configuration Examples
+
+### Ready-made profiles
+
+The [`examples/`](examples/) folder holds complete profiles for common albums. Each inherits from `config.toml` and only states what changes, with comments explaining why:
+
+| Profile | Scenario |
+| :--- | :--- |
+| [`yearly_family_album.toml`](examples/yearly_family_album.toml) | ~135 photos over a year, one child required, a sibling as a bonus |
+| [`couple_album.toml`](examples/couple_album.toml) | Two people, **both** on every photo |
+| [`holiday_landscapes.toml`](examples/holiday_landscapes.toml) | One trip, no faces, the sea or the mountains required |
+| [`wedding_day.toml`](examples/wedding_day.toml) | A single day: short events, sharp faces and group shots favoured |
+| [`best_of_small_book.toml`](examples/best_of_small_book.toml) | 40 photos, only the very best, very little repetition |
+| [`architecture_no_people.toml`](examples/architecture_no_people.toml) | Photos **without** anyone in them, buildings favoured |
+| [`pet_album.toml`](examples/pet_album.toml) | The dog as the subject (element detection instead of faces) |
+| [`phone_camera_roll.toml`](examples/phone_camera_roll.toml) | A phone backup: screenshots and messaging images kept out, documents penalised |
+
+They all share `photos/` and `scores_cache.json` at the project root, so the photos are analysed once and every profile can then be tried in seconds. See [`examples/README.md`](examples/README.md) for the layout and how to adapt them.
+
+The snippets below show the main building blocks.
 
 ### 1. One child, mandatory (equivalent to the old `photo2.py`)
 
@@ -391,13 +440,15 @@ bonus = -0.05                  # negative bonus = soft penalty
 
 ## Cache & Compatibility
 
-* `scores_cache.json` keeps the same format as before (`timestamp`, `month`, `score`, `clip_emb`, `face_details`, `is_portrait`, keyed by file name): existing caches are reused immediately with no GPU re-inference (the `mois` key of caches written by earlier versions is renamed to `month` on load).
+* `scores_cache.json` holds one entry per photo (`timestamp`, `month`, `date_source`, `orientation`, `score`, `clip_emb`, `face_details`, `is_portrait`), keyed by the photo's path relative to the cache file's folder, so two photos with the same name in different folders never mix, and profiles sharing a cache share their entries. Embeddings are stored as compact base64 float16 (`"f16:…"`), about 4 KB per photo instead of 26 KB.
+* Caches written by earlier versions are reused with no GPU re-inference: entries keyed by bare file name are moved to their path key (a name shared by several photos cannot be attributed, so those photos are analysed again), the `mois` key is renamed to `month`, float lists are still read, and the file is rewritten in the compact format on the next save. Older versions of the script cannot read the new format.
+* An unreadable cache is never silently thrown away: it is renamed `scores_cache.json.bak` and a new one is built.
 * Changing weights, thresholds, bonuses, people, elements, prompts or album settings never requires recomputation.
 * Parameters marked **`[CACHE]`** in `config.toml` (`clip_model`, `aesthetic_metric`, inference sizes, `[face_analysis]` sharpness/pose constants) only affect photos that are not cached yet. If you change the CLIP model or IQA metric, point `[paths] cache` to a new file.
 * With face recognition disabled, `face_details` is simply not computed for new photos; it will be computed the next time a profile enables face recognition.
-* Entries now also store `orientation` (the EXIF orientation tag). When an older cache is first used, each photo's header is re-read (fast, no GPU): its capture date is refreshed from `DateTimeOriginal` (older versions read the file's *modification* date by mistake), and photos stored rotated (typical of phones) have their scores, embeddings and faces **recomputed once**, because older versions analysed them sideways. Upright photos keep their cached values.
+* Entries now also store `orientation` (the EXIF orientation tag). When an older cache is first used, each photo's header is re-read (fast, no GPU): its capture date is refreshed (EXIF, then file name) (older versions read the file's *modification* date by mistake), and photos stored rotated (typical of phones) have their scores, embeddings and faces **recomputed once**, because older versions analysed them sideways. Upright photos keep their cached values.
 * **Profiles from earlier versions** used French section and key names (`[chemins]`, `cible_photos_total`, `heriter_de`, `"au_moins_un"`…). They still load: the names are translated on read and a notice is printed. Saving such a profile from the interface rewrites it with the English names. The default folder names also changed (`reference_faces/` instead of `reference_visage/`, `album_selection/` instead of `selection_v2_album/`), but a profile that names its folders explicitly keeps them.
-* Stopping a run with Ctrl+C saves the cache first; the next run resumes where it stopped.
+* Stopping a run with Ctrl+C, or with the interface's **Stop** button, saves the cache first; the next run resumes where it stopped.
 
 ---
 

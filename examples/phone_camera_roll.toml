@@ -1,0 +1,47 @@
+# Straight from a phone backup: screenshots, received images and documents are
+# kept out, photos without EXIF get their date from their file name.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos/phone_backup"
+output = "../selections/phone_best"
+cache = "../scores_cache.json"
+
+[scan]
+extensions = [".jpg", ".jpeg", ".png", ".webp"]
+ignored_dirs = [".venv", ".git", "__pycache__", ".thumbnails", ".trashed", "Screenshots"]
+ignored_suffixes = [".PORTRAIT.ORIGINAL.jpg", ".MP.jpg.tmp"]
+
+[album]
+target_photo_count = 100
+monthly_guide = 9
+# Patterns: file name or path relative to `source`, * and ? wildcards.
+never_include = [
+    "Screenshot_*",             # Android screenshots
+    "IMG-*-WA*",                # WhatsApp images received
+    "Signal-*",                 # Signal attachments
+    "*/Download/*",             # downloaded images
+]
+always_include = []             # e.g. ["PXL_20250614_183012345.jpg"]
+
+[face_recognition]
+enabled = true
+targets = []
+
+[element_detection]
+enabled = true
+required_mode = "any"
+
+[[element_detection.targets]]
+name = "document"
+description = ["a photo of a document or a receipt", "a photo of a whiteboard or a screen"]
+threshold = 0.25
+required = false
+bonus = -0.15                   # strong penalty: almost never selected
+
+[[element_detection.targets]]
+name = "food"
+description = "a close-up photo of a plate of food"
+threshold = 0.26
+required = false
+bonus = -0.04

@@ -896,13 +896,16 @@ async function follow() {
       if (atBottom) pre.scrollTop = pre.scrollHeight;
     }
     $("btn-run").hidden = j.running; $("btn-stop").hidden = !j.running;
+    // 130 = interrupted (Stop / Ctrl+C); negative = killed by a signal
+    const stopped = j.code === 130 || j.code < 0;
     if (j.running) setStatus("run.running", "run");
     else if (j.code === 0) setStatus("run.done", "ok");
+    else if (stopped) setStatus("run.stopped");
     else if (j.code !== null) setStatus("run.failed", "ko", { code: j.code });
     $("btn-view-sheet").hidden = j.running || j.code !== 0;
     if (!j.running && S.timer) {
       clearInterval(S.timer); S.timer = null;
-      if (j.code !== 0 && j.code !== null) showLog(true);
+      if (j.code !== 0 && j.code !== null && !stopped) showLog(true);
     }
     return j;
   } catch (e) { setStatus("run.unreachable", "ko"); clearInterval(S.timer); S.timer = null; }
