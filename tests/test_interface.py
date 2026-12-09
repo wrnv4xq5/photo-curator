@@ -1,64 +1,135 @@
-"""Interface : écriture TOML et indépendance vis-à-vis de numpy / Pillow."""
+"""Interface: TOML writing, locales, file browser, and independence from numpy / Pillow."""
 
+import re
 import subprocess
 import sys
 
 import interface
-from conftest import CONFIG_DEPOT, RACINE
-from toml_commun import lire_toml, tomllib
+from conftest import REPO_CONFIG, ROOT
+from toml_common import read_toml, tomllib, uses_legacy_names
 
 
-def _sous_ensemble(attendu, obtenu, chemin=""):
-    """Chaque valeur de `attendu` se retrouve dans `obtenu` (les défauts ajoutés sont tolérés)."""
-    if isinstance(attendu, dict):
-        for k, v in attendu.items():
-            assert k in obtenu, f"clé perdue : {chemin}{k}"
-            _sous_ensemble(v, obtenu[k], f"{chemin}{k}.")
-    elif isinstance(attendu, list) and attendu and isinstance(attendu[0], dict):
-        assert len(attendu) == len(obtenu), chemin
-        for a, o in zip(attendu, obtenu):
-            _sous_ensemble(a, o, chemin)
+def _subset(expected, got, path=""):
+    """Every value of `expected` is found in `got` (added defaults are tolerated)."""
+    if isinstance(expected, dict):
+        for k, v in expected.items():
+            assert k in got, f"lost key: {path}{k}"
+            _subset(v, got[k], f"{path}{k}.")
+    elif isinstance(expected, list) and expected and isinstance(expected[0], dict):
+        assert len(expected) == len(got), path
+        for a, o in zip(expected, got):
+            _subset(a, o, path)
     else:
-        assert attendu == obtenu, f"{chemin} : {attendu!r} != {obtenu!r}"
+        assert expected == got, f"{path}: {expected!r} != {got!r}"
 
 
-def test_aller_retour_toml_du_depot():
-    donnees = lire_toml(CONFIG_DEPOT)
-    relu = tomllib.loads(interface.generer_toml(donnees))
-    _sous_ensemble(donnees, relu)
-    assert relu["modeles"]["taille_lot"] == 16
+def test_repo_toml_round_trip():
+    data = read_toml(REPO_CONFIG)
+    reread = tomllib.loads(interface.generate_toml(data))
+    _subset(data, reread)
+    assert reread["models"]["batch_size"] == 16
 
 
-def test_cles_et_sections_inconnues_conservees():
-    donnees = lire_toml(CONFIG_DEPOT)
-    donnees["album"]["cle_perso"] = "valeur"
-    donnees["ma_section"] = {"x": 1}
-    relu = tomllib.loads(interface.generer_toml(donnees))
-    assert relu["album"]["cle_perso"] == "valeur" and relu["ma_section"] == {"x": 1}
+def test_unknown_keys_and_sections_kept():
+    data = read_toml(REPO_CONFIG)
+    data["album"]["my_key"] = "value"
+    data["my_section"] = {"x": 1}
+    reread = tomllib.loads(interface.generate_toml(data))
+    assert reread["album"]["my_key"] == "value" and reread["my_section"] == {"x": 1}
 
 
-def test_valeurs_speciales():
-    assert interface.valeur_toml(1, "float") == "1.0"
-    assert interface.valeur_toml('a "b"') == '"a \\"b\\""'
-    assert tomllib.loads(f'{interface.cle_toml("é t")} = 1') == {"é t": 1}
-    assert interface.cle_toml("cle_simple") == "cle_simple"
+def test_special_values():
+    assert interface.toml_value(1, "float") == "1.0"
+    assert interface.toml_value('a "b"') == '"a \\"b\\""'
+    assert tomllib.loads(f'{interface.toml_key("é t")} = 1') == {"é t": 1}
+    assert interface.toml_key("simple_key") == "simple_key"
 
 
-def test_dossier_sortie(tmp_path):
+def test_toml_comment_with_presets_in_english():
+    text = interface.generate_toml(read_toml(REPO_CONFIG))
+    assert "0.9 lenient · 0.85 balanced · 0.8 strict" in text
+    assert not re.search(r"[éèàùçê]", text)
+
+
+def test_legacy_profile_saved_in_english(tmp_path):
+    old = tmp_path / "old.toml"
+    old.write_text('[chemins]\nsortie = "album"\n[album]\ncible_photos_total = 7\n'
+                   '[reconnaissance_visages]\nmode_obligatoires = "tous"\n', encoding="utf-8")
+    new = tmp_path / "new.toml"
+    new.write_text(interface.generate_toml(read_toml(old)), encoding="utf-8")
+    assert not uses_legacy_names(new)
+    data = read_toml(new)
+    assert data["paths"]["output"] == "album" and data["album"]["target_photo_count"] == 7
+    assert data["face_recognition"]["required_mode"] == "all"
+
+
+def test_output_dir_and_legacy_contact_sheet(tmp_path):
     p = tmp_path / "p.toml"
-    p.write_text('[chemins]\nsortie = "album"\n', encoding="utf-8")
-    assert interface.dossier_sortie(p) == (tmp_path / "album").resolve()
+    p.write_text('[paths]\noutput = "album"\n', encoding="utf-8")
+    folder = (tmp_path / "album").resolve()
+    assert interface.output_dir(p) == folder
+    assert interface.contact_sheet(p).name == "contact_sheet.html"
+    folder.mkdir()
+    (folder / "planche.html").write_text("")
+    assert interface.contact_sheet(p).name == "planche.html"
 
 
-def test_interface_sans_numpy_ni_pillow():
+def test_interface_without_numpy_or_pillow():
     code = ("import sys; sys.modules['numpy'] = None; sys.modules['PIL'] = None; "
             "import interface; print(len(interface.SCHEMA))")
-    r = subprocess.run([sys.executable, "-c", code], cwd=RACINE, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 
-def test_parcourir_dossier_relatif_au_profil(tmp_path, monkeypatch):
-    monkeypatch.setattr(interface, "DOSSIER", tmp_path)
+# --- Locales -------------------------------------------------------------------------
+
+def _keys(d, prefix=""):
+    return {prefix + k for k in d}
+
+
+def test_locales_have_the_same_keys():
+    locales = interface.load_locales()
+    assert set(locales) == set(interface.LANGUAGES)
+    en, fr = locales["en"], locales["fr"]
+    for group in ("ui", "presets", "options", "sections", "fields"):
+        assert set(en[group]) == set(fr[group]), group
+    for path, text in en["fields"].items():
+        assert set(text) == set(fr["fields"][path]), path
+
+
+def test_every_schema_entry_has_texts():
+    for lang, loc in interface.load_locales().items():
+        for sec in interface.SCHEMA:
+            assert loc["sections"][sec["id"]].get("title"), (lang, sec["id"])
+            for fd in sec["fields"]:
+                assert loc["fields"][f'{sec["id"]}.{fd["key"]}'].get("label"), (lang, sec["id"], fd["key"])
+                for sub in fd.get("fields", []):
+                    assert loc["fields"][f'{sec["id"]}.{fd["key"]}.{sub["key"]}'].get("label"), (lang, sub["key"])
+                for _, preset in fd.get("presets", []):
+                    assert preset in loc["presets"], (lang, preset)
+                for option in fd.get("options", []):
+                    assert option in loc["options"], (lang, option)
+
+
+def test_ui_keys_used_by_the_page_exist():
+    ui = interface.load_locales()["en"]["ui"]
+    html = interface.PAGE.read_text(encoding="utf-8")
+    used = set(re.findall(r'data-i18n(?:-title|-placeholder|-aria)?="([a-z_]+\.[a-z_]+)"', html))
+    used |= set(re.findall(r'\bt\(\s*"([a-z_]+\.[a-z_]+)"', html))
+    missing = {k for k in used if k not in ui and f"{k}_one" not in ui}
+    assert not missing
+
+
+def test_placeholders_match_between_languages():
+    locales = interface.load_locales()
+    for key, text in locales["en"]["ui"].items():
+        assert set(re.findall(r"\{\w+\}", text)) == set(re.findall(r"\{\w+\}", locales["fr"]["ui"][key])), key
+
+
+# --- File browser ----------------------------------------------------------------------
+
+def test_browse_relative_to_profile(tmp_path, monkeypatch):
+    monkeypatch.setattr(interface, "ROOT", tmp_path)
     (tmp_path / "p.toml").write_text("", encoding="utf-8")
     photos = tmp_path / "photos"
     (photos / "2024").mkdir(parents=True)
@@ -66,44 +137,39 @@ def test_parcourir_dossier_relatif_au_profil(tmp_path, monkeypatch):
     (photos / "a.jpg").write_bytes(b"")
     (photos / "b.JPEG").write_bytes(b"")
     (photos / "notes.txt").write_text("x", encoding="utf-8")
-    r = interface.parcourir("photos", "p.toml")
-    assert r["dossier"] == str(photos.resolve())
-    assert r["valeur"] == "photos" and r["dossiers"] == ["2024"] and r["photos"] == 2
-    assert r["fichiers"] == []
-    assert interface.parcourir("photos", "p.toml", caches=True)["dossiers"] == [".cache", "2024"]
-    assert interface.parcourir(".", "p.toml")["valeur"] == "."
+    r = interface.browse("photos", "p.toml")
+    assert r["folder"] == str(photos.resolve())
+    assert r["value"] == "photos" and r["dirs"] == ["2024"] and r["photos"] == 2
+    assert r["files"] == []
+    assert interface.browse("photos", "p.toml", hidden=True)["dirs"] == [".cache", "2024"]
+    assert interface.browse(".", "p.toml")["value"] == "."
 
 
-def test_parcourir_chemin_inexistant_et_fichiers(tmp_path, monkeypatch):
-    monkeypatch.setattr(interface, "DOSSIER", tmp_path)
+def test_browse_missing_path_and_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(interface, "ROOT", tmp_path)
     (tmp_path / "p.toml").write_text("", encoding="utf-8")
     (tmp_path / "scores.json").write_text("{}", encoding="utf-8")
-    r = interface.parcourir("album/sortie", "p.toml")
-    assert r["dossier"] == str(tmp_path.resolve()) and r["nom"] == "sortie"
-    r = interface.parcourir("scores.json", "p.toml", ext=".json")
-    assert r["nom"] == "scores.json" and r["fichiers"] == ["scores.json"]
+    r = interface.browse("album/output", "p.toml")
+    assert r["folder"] == str(tmp_path.resolve()) and r["name"] == "output"
+    r = interface.browse("scores.json", "p.toml", ext=".json")
+    assert r["name"] == "scores.json" and r["files"] == ["scores.json"]
 
 
-def test_valeur_chemin_hors_profil_absolue(tmp_path):
-    base = tmp_path / "profil"
-    assert interface.valeur_chemin(base / "a" / "b", base) == "a/b"
-    assert interface.valeur_chemin(tmp_path / "ailleurs", base) == str(tmp_path / "ailleurs")
-    assert interface.valeur_chemin(tmp_path / "x", None) == str(tmp_path / "x")
+def test_path_value_outside_profile_is_absolute(tmp_path):
+    base = tmp_path / "profile"
+    assert interface.path_value(base / "a" / "b", base) == "a/b"
+    assert interface.path_value(tmp_path / "elsewhere", base) == str(tmp_path / "elsewhere")
+    assert interface.path_value(tmp_path / "x", None) == str(tmp_path / "x")
 
 
-def test_commentaire_toml_avec_reperes():
-    texte = interface.generer_toml(lire_toml(CONFIG_DEPOT))
-    assert "0.9 souple · 0.85 équilibré · 0.8 strict" in texte
-
-
-def test_etat_chemin(tmp_path, monkeypatch):
-    monkeypatch.setattr(interface, "DOSSIER", tmp_path)
+def test_path_info(tmp_path, monkeypatch):
+    monkeypatch.setattr(interface, "ROOT", tmp_path)
     (tmp_path / "p.toml").write_text("", encoding="utf-8")
     (tmp_path / "photos" / "2024").mkdir(parents=True)
     (tmp_path / "photos" / ".git").mkdir()
     for f in ("photos/a.jpg", "photos/2024/b.png", "photos/.git/c.jpg", "photos/2024/d.txt"):
         (tmp_path / f).write_bytes(b"")
-    e = interface.etat_chemin("photos", "p.toml")
-    assert e["existe"] and e["dossier"] and e["photos"] == 2 and e["complet"]
-    e = interface.etat_chemin("absent", "p.toml")
-    assert not e["existe"] and e["photos"] is None
+    e = interface.path_info("photos", "p.toml")
+    assert e["exists"] and e["is_dir"] and e["photos"] == 2 and e["complete"]
+    e = interface.path_info("missing", "p.toml")
+    assert not e["exists"] and e["photos"] is None

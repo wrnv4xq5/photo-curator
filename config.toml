@@ -1,339 +1,336 @@
 # ==============================================================================
-#  PHOTO CURATOR - fichier de configuration
+#  PHOTO CURATOR - configuration file
 # ==============================================================================
-#  Lancement :   python photo_curator.py --config config.toml
+#  Run:   python photo_curator.py --config config.toml
 #
-#  - Tous les chemins relatifs sont résolus depuis le dossier qui contient
-#    CE fichier de configuration (pas depuis le dossier courant).
-#  - Les valeurs par défaut ci-dessous reproduisent le comportement de
-#    l'ancien script (photo2.py).
-#  - Le cache (scores_cache.json) conserve tous les calculs GPU : modifier
-#    les poids, seuils, bonus, cibles ou éléments puis relancer prend moins
-#    d'une seconde. Les seuls paramètres qui NÉCESSITENT un recalcul sont
-#    signalés par la mention [CACHE].
+#  - Every relative path is resolved from the folder that holds THIS
+#    configuration file (not from the current directory).
+#  - The cache (scores_cache.json) keeps every GPU computation: changing
+#    weights, thresholds, bonuses, people or elements and running again takes
+#    less than a second. The only settings that REQUIRE recomputing are
+#    marked [CACHE].
 #
-#  Héritage de profil (optionnel) :
-#    Un profil peut hériter d'un autre fichier et ne redéfinir que ce qui change :
-#        heriter_de = "config.toml"
-#    Les tables sont fusionnées clé par clé ; les listes ([[...cibles]]) sont
-#    remplacées en bloc si elles sont redéfinies.
+#  Profile inheritance (optional):
+#    A profile can inherit from another file and only redefine what changes:
+#        inherit_from = "config.toml"
+#    Tables are merged key by key; lists ([[...targets]]) are replaced as a
+#    whole when they are redefined.
 # ==============================================================================
 
 
 # ------------------------------------------------------------------------------
-[chemins]
+[paths]
 # ------------------------------------------------------------------------------
-# Dossier racine scanné récursivement à la recherche de photos.
+# Root folder scanned recursively for photos.
 source = "."
 
-# Dossier où les photos sélectionnées sont COPIÉES (jamais déplacées).
-# ATTENTION : ce dossier est entièrement vidé puis recréé à chaque exécution.
-# Il est automatiquement exclu du scan. Le script refuse de s'exécuter s'il
-# pointe sur le dossier source ou l'un de ses parents, ou sur un dossier non
-# vide qu'il n'a pas créé (fichier marqueur .photo_curator_output absent).
-# Il contient aussi planche.html : la planche contact de la sélection.
-sortie = "selection_v2_album"
+# Folder the selected photos are COPIED to (never moved).
+# WARNING: this folder is entirely emptied and recreated on every run.
+# It is automatically excluded from the scan. The script refuses to run if it
+# points to the source folder or one of its parents, or to a non-empty folder
+# it did not create (marker file .photo_curator_output missing).
+# It also holds contact_sheet.html: the contact sheet of the selection.
+output = "album_selection"
 
-# Fichier de cache JSON (scores esthétiques, embeddings CLIP, visages).
-# Gardez le même fichier pour réutiliser les calculs déjà faits.
+# JSON cache file (aesthetic scores, CLIP embeddings, faces).
+# Keep the same file to reuse the computations already done.
 cache = "scores_cache.json"
 
 
 # ------------------------------------------------------------------------------
 [scan]
 # ------------------------------------------------------------------------------
-# Extensions de fichiers prises en compte (insensible à la casse).
+# File extensions taken into account (case-insensitive).
 extensions = [".jpg", ".jpeg", ".png", ".webp"]
 
-# Tout fichier dont un des dossiers parents porte l'un de ces noms est ignoré.
-dossiers_ignores = [".venv", ".git", "__pycache__"]
+# Any file with a parent folder named like one of these is ignored.
+ignored_dirs = [".venv", ".git", "__pycache__"]
 
-# Les fichiers dont le nom se termine par l'un de ces suffixes sont ignorés
-# (ex: originaux non retouchés générés par le mode Portrait des smartphones).
-suffixes_ignores = [".PORTRAIT.ORIGINAL.jpg"]
+# Files whose name ends with one of these suffixes are ignored
+# (e.g. untouched originals created by the Portrait mode of smartphones).
+ignored_suffixes = [".PORTRAIT.ORIGINAL.jpg"]
 
-# NB : les dossiers `dossier_modeles` des personnes ciblées et le dossier de
-# sortie sont exclus automatiquement, inutile de les lister ici.
+# NB: the people's `reference_dir` folders and the output folder are excluded
+# automatically, no need to list them here.
 
 
 # ------------------------------------------------------------------------------
 [album]
 # ------------------------------------------------------------------------------
-# Nombre total de photos à sélectionner.
-#   ~60 = petit livre | 120-150 = album annuel classique | 250+ = album exhaustif
-cible_photos_total = 135
+# Total number of photos to select.
+#   ~60 = small book | 120-150 = classic yearly album | 250+ = exhaustive album
+target_photo_count = 135
 
-# Rythme mensuel SOUPLE (ce n'est pas un plafond) : au-delà de ce nombre de
-# photos dans un même mois, chaque photo supplémentaire subit une pénalité.
-#   Album annuel ~135 photos -> 10-12 | Séjour d'une semaine -> mettre très haut (ex: 999)
-guide_par_mois = 10
+# SOFT monthly pace (not a cap): beyond this number of photos in the same
+# month, each extra photo gets a penalty.
+#   Yearly album ~135 photos -> 10-12 | One-week trip -> set very high (e.g. 999)
+monthly_guide = 10
 
-# Pénalité de score par photo au-delà de `guide_par_mois` (cumulative :
-# la 2e photo en surplus est pénalisée 2x, etc.).
-#   0.02 = souple (les mois chargés peuvent dominer)
-#   0.045 = équilibré
-#   0.08 = strict (répartition mensuelle très homogène)
-penalite_surcharge_mois = 0.045
+# Score penalty per photo beyond `monthly_guide` (cumulative: the 2nd extra
+# photo is penalised 2x, etc.).
+#   0.02 = lenient (busy months can dominate)
+#   0.045 = balanced
+#   0.08 = strict (very even monthly spread)
+month_overload_penalty = 0.045
 
-# Petit coup de pouce aux mois encore peu représentés (moins de
-# `seuil_mois_creux` photos déjà sélectionnées).
-#   0.0 = désactivé | 0.03 = équilibré | 0.06 = favorise fortement les mois creux
-bonus_mois_creux = 0.03
-seuil_mois_creux = 5
+# Small boost for months that are still under-represented (fewer than
+# `sparse_month_threshold` photos already selected).
+#   0.0 = off | 0.03 = balanced | 0.06 = strongly favours sparse months
+sparse_month_bonus = 0.03
+sparse_month_threshold = 5
 
-# Part maximale de photos verticales (portrait). 0.75 garantit au moins 25 %
-# de photos horizontales lorsque le stock le permet (mise en page de livre).
-#   1.0 = aucune contrainte | 0.75 = équilibré | 0.5 = moitié/moitié maximum
-max_ratio_portrait = 0.75
+# Maximum share of vertical (portrait) photos. 0.75 guarantees at least 25 %
+# landscape photos when the library allows it (book layout).
+#   1.0 = no constraint | 0.75 = balanced | 0.5 = half/half at most
+max_portrait_ratio = 0.75
 
 
 # ------------------------------------------------------------------------------
-[diversite]
+[diversity]
 # ------------------------------------------------------------------------------
-# Les photos prises à moins de N heures d'intervalle forment un même
-# "événement". La meilleure photo de chaque événement est sélectionnée en
-# priorité, avant de compléter avec les autres.
-#   1.0 = événements courts (voyage dense) | 2.0 = équilibré | 4.0 = journées entières
-seuil_evenement_heures = 2.0
+# Photos taken less than N hours apart form one "event". The best photo of each
+# event is selected first, before filling up with the others.
+#   1.0 = short events (dense trip) | 2.0 = balanced | 4.0 = whole days
+event_gap_hours = 2.0
 
-# Écart minimum (en minutes) entre deux photos retenues (anti-rafale).
-#   2 = souple (séjour, sport) | 10 = équilibré | 30 = strict
-ecart_minutes_min = 10
+# Minimum gap (in minutes) between two selected photos (burst filter).
+#   2 = lenient (trip, sport) | 10 = balanced | 30 = strict
+min_gap_minutes = 10
 
-# Similarité visuelle CLIP (cosinus) au-delà de laquelle deux photos sont
-# considérées comme des doublons (même scène / même décor).
-#   0.90 = souple (seuls les quasi-doublons sont écartés)
-#   0.85 = équilibré
-#   0.80 = strict (forte variété visuelle exigée)
-seuil_similarite_clip = 0.85
+# CLIP visual similarity (cosine) above which two photos are considered
+# duplicates (same scene / same setting).
+#   0.90 = lenient (only near-duplicates are dropped)
+#   0.85 = balanced
+#   0.80 = strict (strong visual variety required)
+clip_similarity_threshold = 0.85
 
 
 # ------------------------------------------------------------------------------
 [score]
 # ------------------------------------------------------------------------------
-# Score de base = somme pondérée de 4 critères normalisés entre 0 et 1.
-# Les poids devraient totaliser ~1.0 (un avertissement s'affiche sinon).
+# Base score = weighted sum of 4 criteria normalised between 0 and 1.
+# The weights should add up to ~1.0 (a warning is printed otherwise).
 #
-# Si la reconnaissance de visages est désactivée, ou si AUCUN visage n'est
-# détecté sur une photo, les poids `nettete_visage` + `cadrage_yeux` sont
-# automatiquement redistribués sur `esthetique` et `ambiance`, au prorata de
-# leurs poids respectifs (ex: 0.45/0.15 -> 0.75/0.25).
+# If face recognition is off, or if NO face is detected on a photo, the
+# `weight_face_sharpness` + `weight_framing_eyes` weights are automatically
+# moved onto `weight_aesthetic` and `weight_mood`, in proportion to their
+# respective weights (e.g. 0.45/0.15 -> 0.75/0.25).
 
-# Qualité esthétique globale (CLIP-IQA+) : lumière, composition, netteté globale.
-poids_esthetique = 0.45
-# Netteté mesurée sur le crop pleine résolution du visage principal
-# (élimine les visages flous de bougé même si l'arrière-plan est net).
-poids_nettete_visage = 0.25
-# Cadrage du visage : taille, frontalité de la pose et yeux ouverts.
-poids_cadrage_yeux = 0.15
-# Ambiance / moment (affinité CLIP avec les prompts de [score.ambiance]).
-poids_ambiance = 0.15
+# Overall aesthetic quality (CLIP-IQA+): light, composition, overall sharpness.
+weight_aesthetic = 0.45
+# Sharpness measured on the full-resolution crop of the main face
+# (drops motion-blurred faces even when the background is sharp).
+weight_face_sharpness = 0.25
+# Face framing: size, frontal pose and open eyes.
+weight_framing_eyes = 0.15
+# Mood / moment (CLIP affinity with the [score.mood] prompts).
+weight_mood = 0.15
 
-# Bonus quand au moins 2 visages sont présents ET qu'aucune personne ciblée
-# "non obligatoire" (qui apporte déjà son propre bonus) n'a été reconnue.
-#   0.0 = neutre | 0.04 = équilibré | 0.08 = favorise les photos de groupe
-bonus_groupe = 0.04
+# Bonus when at least 2 faces are present AND no "non-required" target person
+# (who already brings their own bonus) was recognised.
+#   0.0 = neutral | 0.04 = balanced | 0.08 = favours group photos
+group_bonus = 0.04
 
-# Bonus pour les fichiers issus du mode Portrait des smartphones (le nom du
-# fichier contient `marqueur_mode_portrait`, insensible à la casse).
-bonus_mode_portrait = 0.03
-marqueur_mode_portrait = ".PORTRAIT"
+# Bonus for files from the Portrait mode of smartphones (the file name contains
+# `portrait_mode_marker`, case-insensitive).
+portrait_mode_bonus = 0.03
+portrait_mode_marker = ".PORTRAIT"
 
 
 # ------------------------------------------------------------------------------
-[score.ambiance]
+[score.mood]
 # ------------------------------------------------------------------------------
-# Le vecteur "ambiance" = moyenne(prompts positifs) - moyenne(prompts négatifs),
-# comparé à l'embedding CLIP de chaque photo. Adaptez ces prompts au type
-# d'album (anglais recommandé : CLIP comprend mieux l'anglais).
-prompts_positifs = [
+# The "mood" vector = mean(positive prompts) - mean(negative prompts), compared
+# with the CLIP embedding of each photo. Adapt these prompts to the kind of
+# album (English recommended: CLIP understands English best).
+positive_prompts = [
     "a joyful person laughing and smiling brightly",
     "people celebrating a birthday or special milestone",
     "people playing happily outdoors, at the beach, or in nature",
     "a warm family hug or affectionate moment",
 ]
-prompts_negatifs = [
+negative_prompts = [
     "a blurry, awkward, or unremarkable indoor snapshot",
     "someone looking away with a blank expression in a cluttered room",
 ]
-# Normalisation : score = clamp((affinite + decalage) / amplitude, 0, 1).
-# Ne modifiez que si les scores d'ambiance sont tous écrasés à 0 ou à 1.
-decalage = 0.12
+# Normalisation: score = clamp((affinity + offset) / amplitude, 0, 1).
+# Only change these if the mood scores are all squashed to 0 or to 1.
+offset = 0.12
 amplitude = 0.30
 
 
 # ------------------------------------------------------------------------------
-[reconnaissance_visages]
+[face_recognition]
 # ------------------------------------------------------------------------------
-# true  = détection (MTCNN) + reconnaissance (FaceNet) des visages.
-# false = aucune analyse de visage : pas de filtre par personne, et les poids
-#         `nettete_visage` / `cadrage_yeux` sont redistribués (cf. [score]).
-#         Idéal pour un album de paysages / voyage sans personne précise.
-activer = true
+# true  = face detection (MTCNN) + recognition (FaceNet).
+# false = no face analysis: no filter by person, and the
+#         `weight_face_sharpness` / `weight_framing_eyes` weights are
+#         redistributed (see [score]). Ideal for a landscape / travel album
+#         without specific people.
+enabled = true
 
-# Similarité cosinus minimale entre un visage et la signature d'une personne
-# (moyenne de ses photos de référence). Surchargeable par personne (`seuil`).
-#   0.52 = souple (tolère les profils, risque de faux positifs)
-#   0.60 = équilibré
-#   0.68 = strict (visages de face uniquement)
-seuil_reconnaissance = 0.60
+# Minimum cosine similarity between a face and a person's signature (mean of
+# their reference photos). Can be overridden per person (`threshold`).
+#   0.52 = lenient (tolerates profiles, risk of false positives)
+#   0.60 = balanced
+#   0.68 = strict (frontal faces only)
+recognition_threshold = 0.60
 
-# Taille minimale d'un visage (fraction de la surface de l'image) pour qu'il
-# puisse être reconnu comme une personne ciblée. Ignore les visages lointains.
-#   0.002 = souple | 0.004 = équilibré | 0.01 = strict (visages bien visibles)
-taille_min_visage = 0.004
+# Minimum face size (fraction of the image area) for a face to be recognised as
+# a target person. Ignores faces in the distance.
+#   0.002 = lenient | 0.004 = balanced | 0.01 = strict (clearly visible faces)
+min_face_size = 0.004
 
-# true = ne garder QUE les photos sans visage (plus grand que taille_min_visage) :
-# paysages, objets, ambiances. Incompatible avec des personnes obligatoires.
-exclure_visages = false
+# true = keep ONLY photos without a face (larger than min_face_size):
+# landscapes, objects, atmospheres. Cannot be combined with required people.
+exclude_faces = false
 
-# Quand plusieurs personnes ont `obligatoire = true` :
-#   "au_moins_un" = la photo est gardée si AU MOINS UNE d'entre elles est reconnue
-#   "tous"        = la photo n'est gardée que si TOUTES sont reconnues
-mode_obligatoires = "au_moins_un"
+# When several people have `required = true`:
+#   "any" = the photo is kept if AT LEAST ONE of them is recognised
+#   "all" = the photo is kept only if ALL of them are recognised
+required_mode = "any"
 
-# Liste de 0, 1 ou N personnes. Pour chacune :
-#   nom             : identifiant, ajouté aux tags du nom de fichier exporté
-#   dossier_modeles : dossier de 1 à 3 portraits nets, de face, en solo
-#                     (exclu automatiquement du scan des photos à trier)
-#   obligatoire     : true = filtre strict (cf. mode_obligatoires)
-#                     false = simple bonus si la personne est reconnue
-#   bonus           : points ajoutés au score si la personne est reconnue
-#                     (0.05 = léger | 0.12 = fort | 0.20 = quasi prioritaire)
-#   seuil           : (optionnel) surcharge `seuil_reconnaissance` pour cette personne
+# List of 0, 1 or N people. For each one:
+#   name          : identifier, added to the tags of the exported file name
+#   reference_dir : folder with 1 to 3 sharp, frontal, solo portraits
+#                   (automatically excluded from the photo scan)
+#   required      : true = strict filter (see required_mode)
+#                   false = plain bonus when the person is recognised
+#   bonus         : points added to the score when the person is recognised
+#                   (0.05 = light | 0.12 = strong | 0.20 = near priority)
+#   threshold     : (optional) overrides `recognition_threshold` for this person
 #
-# Sans aucune entrée : les visages servent uniquement à la qualité (netteté,
-# cadrage) sur le plus grand visage de chaque photo.
+# Without any entry: faces are only used for quality (sharpness, framing) on
+# the largest face of each photo.
 
-[[reconnaissance_visages.cibles]]
-nom = "cible"
-dossier_modeles = "reference_visage"
-obligatoire = true
+[[face_recognition.targets]]
+name = "person"
+reference_dir = "reference_faces"
+required = true
 bonus = 0.0
 
-# Exemple : bonus "duo" quand le frère / la sœur apparaît aussi
-# (remplace l'ancienne détection automatique de ../autre_personne/reference_visage)
-# [[reconnaissance_visages.cibles]]
-# nom = "with_soeur"
-# dossier_modeles = "../soeur/reference_visage"
-# obligatoire = false
+# Example: "duo" bonus when the brother / sister also appears
+# [[face_recognition.targets]]
+# name = "with_sister"
+# reference_dir = "../sister/reference_faces"
+# required = false
 # bonus = 0.12
 
 
 # ------------------------------------------------------------------------------
-[detection_elements]
+[element_detection]
 # ------------------------------------------------------------------------------
-# Recherche d'objets / scènes / environnements via CLIP, à partir des
-# embeddings déjà en cache (aucun recalcul GPU d'image nécessaire).
-activer = false
+# Look for objects / scenes / environments with CLIP, from the embeddings
+# already cached (no GPU recomputation of images needed).
+enabled = false
 
-# Quand plusieurs éléments ont `obligatoire = true` :
-#   "au_moins_un" = au moins un des éléments obligatoires doit être détecté
-#   "tous"        = tous les éléments obligatoires doivent être détectés
-mode_obligatoires = "au_moins_un"
+# When several elements have `required = true`:
+#   "any" = at least one of the required elements must be detected
+#   "all" = every required element must be detected
+required_mode = "any"
 
-# Liste dynamique d'éléments. Pour chacun :
-#   nom         : tag ajouté au nom du fichier exporté quand l'élément est détecté
-#   description : texte (ou liste de textes, moyennés) encodé par CLIP.
-#                 Formulez comme une légende en anglais : "a photo of ..."
-#   seuil       : similarité cosinus CLIP image/texte minimale (ViT-B/32).
-#                 Les valeurs typiques sont basses, c'est normal :
-#                   0.22 = souple (beaucoup de détections, quelques faux positifs)
-#                   0.25 = équilibré
-#                   0.28 = strict (élément clairement dominant dans l'image)
-#                 Astuce : lancez avec --diagnostic pour voir les similarités.
-#   obligatoire : true = filtre (cf. mode_obligatoires) | false = simple bonus
-#   bonus       : points ajoutés au score si l'élément est détecté
+# Dynamic list of elements. For each one:
+#   name        : tag added to the exported file name when the element is detected
+#   description : text (or list of texts, averaged) encoded by CLIP.
+#                 Write it like an English caption: "a photo of ..."
+#   threshold   : minimum CLIP image/text cosine similarity (ViT-B/32).
+#                 Typical values are low, that is expected:
+#                   0.22 = lenient (many detections, a few false positives)
+#                   0.25 = balanced
+#                   0.28 = strict (element clearly dominant in the image)
+#                 Tip: run with --diagnostic to see the similarities.
+#   required    : true = filter (see required_mode) | false = plain bonus
+#   bonus       : points added to the score when the element is detected
 
-[[detection_elements.cibles]]
-nom = "mer"
+[[element_detection.targets]]
+name = "sea"
 description = ["a photo of the sea", "a photo of a beach with waves"]
-seuil = 0.25
-obligatoire = false
+threshold = 0.25
+required = false
 bonus = 0.05
 
-[[detection_elements.cibles]]
-nom = "montagne"
+[[element_detection.targets]]
+name = "mountains"
 description = "a photo of mountains landscape"
-seuil = 0.25
-obligatoire = false
+threshold = 0.25
+required = false
 bonus = 0.05
 
-# [[detection_elements.cibles]]
-# nom = "foret"
+# [[element_detection.targets]]
+# name = "forest"
 # description = "a photo of a forest with trees"
-# seuil = 0.25
-# obligatoire = false
+# threshold = 0.25
+# required = false
 # bonus = 0.04
 
-# [[detection_elements.cibles]]
-# nom = "voiture"
+# [[element_detection.targets]]
+# name = "car"
 # description = "a photo of a car"
-# seuil = 0.26
-# obligatoire = false
+# threshold = 0.26
+# required = false
 # bonus = 0.0
 
 
 # ------------------------------------------------------------------------------
-[modeles]
+[models]
 # ------------------------------------------------------------------------------
-# "auto" = CUDA/ROCm si disponible, puis Apple MPS, sinon CPU.
-# Ou forcer "cuda" / "mps" / "cpu".
+# "auto" = CUDA/ROCm if available, then Apple MPS, otherwise CPU.
+# Or force "cuda" / "mps" / "cpu".
 device = "auto"
 
-# [CACHE] Modèle CLIP utilisé pour les embeddings (`clip_emb` du cache).
-# Changer de modèle rend les embeddings en cache incompatibles : utilisez
-# alors un autre fichier de cache.
-clip_modele = "ViT-B/32"
+# [CACHE] CLIP model used for the embeddings (`clip_emb` in the cache).
+# Changing the model makes the cached embeddings incompatible: use another
+# cache file then.
+clip_model = "ViT-B/32"
 
-# [CACHE] Métrique pyiqa pour le score esthétique (`score` du cache).
-metrique_esthetique = "clipiqa+"
+# [CACHE] pyiqa metric for the aesthetic score (`score` in the cache).
+aesthetic_metric = "clipiqa+"
 
-# [CACHE] Taille max (px) de l'image réduite en RAM pour le score esthétique.
-max_dim_eval = 768
+# [CACHE] Max size (px) of the image reduced in RAM for the aesthetic score.
+max_dim_aesthetic = 768
 
-# [CACHE] Taille max (px) de l'image réduite pour la détection des visages.
-max_dim_detection_visages = 1024
+# [CACHE] Max size (px) of the image reduced for face detection.
+max_dim_face_detection = 1024
 
-# Fréquence de sauvegarde intermédiaire du cache (en nombre de photos).
-sauvegarde_cache_toutes_les = 50
+# How often the cache is saved during analysis (number of photos).
+cache_save_every = 50
 
-# Nombre de photos envoyées ensemble aux modèles (CLIP, score esthétique).
-# Plus grand = plus rapide sur GPU, mais plus de mémoire (GPU et RAM : chaque
-# lot est gardé en RAM en pleine résolution, plus le lot suivant en préparation).
-# Réduire (8, 4) en cas d'erreur « out of memory ».
-taille_lot = 16
+# Number of photos sent together to the models (CLIP, aesthetic score).
+# Larger = faster on GPU, but more memory (GPU and RAM: each batch is kept in
+# RAM at full resolution, plus the next batch being prepared).
+# Lower it (8, 4) on an "out of memory" error.
+batch_size = 16
 
-# Threads qui décodent les photos pendant que le lot précédent est analysé.
-threads_chargement = 4
+# Threads that decode photos while the previous batch is being analysed.
+loader_threads = 4
 
 
 # ------------------------------------------------------------------------------
-[analyse_visage]
+[face_analysis]
 # ------------------------------------------------------------------------------
-# Constantes internes de l'analyse de visage.
-# [CACHE] Les valeurs `sharp` et `pose_eyes` sont calculées une seule fois puis
-# mises en cache : modifier ces constantes n'affecte que les NOUVELLES photos.
-# Seuls `poids_pose_cadrage`, `poids_taille_cadrage` et `taille_reference`
-# sont appliqués à chaque exécution.
+# Internal constants of the face analysis.
+# [CACHE] The `sharp` and `pose_eyes` values are computed once and cached:
+# changing these constants only affects NEW photos.
+# Only `weight_pose_framing`, `weight_size_framing` and `reference_size` are
+# applied on every run.
 
-# Netteté : variance du laplacien sur le visage redimensionné en
-# `taille_crop_nettete` px, normalisée en log par `variance_laplacien_ref`.
-taille_crop_nettete = 128
-variance_laplacien_ref = 650.0
-taille_min_crop_px = 20
+# Sharpness: variance of the Laplacian on the face resized to
+# `sharpness_crop_size` px, log-normalised by `laplacian_variance_ref`.
+sharpness_crop_size = 128
+laplacian_variance_ref = 650.0
+min_crop_px = 20
 
-# Pose : pénalité de rotation (décalage du nez / écart des yeux).
-facteur_frontalite = 1.4
-# Yeux ouverts : écart-type de luminance autour des yeux, normalisé par cette valeur.
-ecart_type_yeux_ref = 42.0
-rayon_patch_yeux = 0.22
-poids_frontalite = 0.55
-poids_yeux_ouverts = 0.45
+# Pose: rotation penalty (nose offset / eye distance).
+frontality_factor = 1.4
+# Open eyes: luminance standard deviation around the eyes, normalised by this value.
+eye_std_ref = 42.0
+eye_patch_radius = 0.22
+weight_frontality = 0.55
+weight_eyes_open = 0.45
 
-# Combinaison du critère "cadrage_yeux" :
-#   cadrage = poids_pose_cadrage * pose_yeux + poids_taille_cadrage * taille
-#   taille  = clamp(log1p(surface * 100) / log1p(taille_reference), 0, 1)
-poids_pose_cadrage = 0.65
-poids_taille_cadrage = 0.35
-taille_reference = 12.0
+# Combination of the "framing / eyes" criterion:
+#   framing = weight_pose_framing * pose_eyes + weight_size_framing * size
+#   size    = clamp(log1p(area * 100) / log1p(reference_size), 0, 1)
+weight_pose_framing = 0.65
+weight_size_framing = 0.35
+reference_size = 12.0

@@ -1,13 +1,13 @@
 [project]
 name = "photo-curator"
-version = "1.1.0"
-description = "Sélection automatique et 100 % locale de photos pour un album."
+version = "2.0.0"
+description = "Automatic, 100 % local photo selection for an album."
 readme = "README.md"
 requires-python = ">=3.11"
-# Les dépendances ne sont pas déclarées ici : torch doit venir de l'index
-# PyTorch adapté au GPU et facenet-pytorch s'installe avec --no-deps, ce qu'un
-# pyproject ne sait pas exprimer. Voir requirements.txt, requirements-nodeps.txt
-# et install.sh / install.ps1.
+# Dependencies are not declared here: torch must come from the PyTorch index
+# matching the GPU and facenet-pytorch is installed with --no-deps, which a
+# pyproject cannot express. See requirements.txt, requirements-nodeps.txt and
+# install.sh / install.ps1.
 dependencies = []
 
 [project.optional-dependencies]

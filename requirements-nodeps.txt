@@ -1,5 +1,5 @@
-# Installé avec `pip install --no-deps -r requirements-nodeps.txt` :
-# facenet-pytorch déclare torch<2.3 et numpy<2, ce qui rétrograderait tout
-# l'environnement. Ses vraies dépendances (torch, torchvision, Pillow, NumPy,
-# requests, tqdm) sont déjà présentes.
+# Installed with `pip install --no-deps -r requirements-nodeps.txt`:
+# facenet-pytorch declares torch<2.3 and numpy<2, which would downgrade the
+# whole environment. Its real dependencies (torch, torchvision, Pillow, NumPy,
+# requests, tqdm) are already present.
 facenet-pytorch==2.6.0

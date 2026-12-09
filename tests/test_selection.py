@@ -3,189 +3,188 @@ from datetime import datetime, timedelta
 import pytest
 
 import photo_curator as pc
-from conftest import candidat, vecteur
+from conftest import candidate, vector
 
 
-# --- Score --------------------------------------------------------------------
+# --- Scoring --------------------------------------------------------------------
 
-def test_poids_inchanges_avec_visage(cfg):
-    assert pc.poids_effectifs(cfg, True) == (cfg.poids_esthetique, cfg.poids_nettete_visage,
-                                             cfg.poids_cadrage_yeux, cfg.poids_ambiance)
-
-
-def test_poids_redistribues_sans_visage(cfg):
-    pe, pn, pc_, pa = pc.poids_effectifs(cfg, False)
-    assert pn == pc_ == 0.0
-    total = cfg.poids_esthetique + cfg.poids_nettete_visage + cfg.poids_cadrage_yeux + cfg.poids_ambiance
-    assert pe + pa == pytest.approx(total)
-    # Redistribution proportionnelle : le rapport esthétique / ambiance est conservé.
-    assert pe / pa == pytest.approx(cfg.poids_esthetique / cfg.poids_ambiance)
+def test_weights_unchanged_with_face(cfg):
+    assert pc.effective_weights(cfg, True) == (cfg.weight_aesthetic, cfg.weight_face_sharpness,
+                                               cfg.weight_framing_eyes, cfg.weight_mood)
 
 
-def test_poids_redistribues_base_nulle(cfg):
-    cfg.poids_esthetique = cfg.poids_ambiance = 0.0
-    pe, _, _, pa = pc.poids_effectifs(cfg, False)
-    assert pe == pa == pytest.approx((cfg.poids_nettete_visage + cfg.poids_cadrage_yeux) / 2)
+def test_weights_redistributed_without_face(cfg):
+    wa, ws, wf, wm = pc.effective_weights(cfg, False)
+    assert ws == wf == 0.0
+    total = cfg.weight_aesthetic + cfg.weight_face_sharpness + cfg.weight_framing_eyes + cfg.weight_mood
+    assert wa + wm == pytest.approx(total)
+    # Proportional redistribution: the aesthetics / mood ratio is kept.
+    assert wa / wm == pytest.approx(cfg.weight_aesthetic / cfg.weight_mood)
 
 
-@pytest.mark.parametrize("trouves, mode, attendu", [
-    ({"a": True, "b": False}, "au_moins_un", True),
-    ({"a": True, "b": False}, "tous", False),
-    ({"a": True, "b": True}, "tous", True),
-    ({"a": False, "b": False}, "au_moins_un", False),
+def test_weights_redistributed_zero_base(cfg):
+    cfg.weight_aesthetic = cfg.weight_mood = 0.0
+    wa, _, _, wm = pc.effective_weights(cfg, False)
+    assert wa == wm == pytest.approx((cfg.weight_face_sharpness + cfg.weight_framing_eyes) / 2)
+
+
+@pytest.mark.parametrize("found, mode, expected", [
+    ({"a": True, "b": False}, "any", True),
+    ({"a": True, "b": False}, "all", False),
+    ({"a": True, "b": True}, "all", True),
+    ({"a": False, "b": False}, "any", False),
 ])
-def test_filtre_obligatoire(trouves, mode, attendu):
-    assert pc.filtre_obligatoire(trouves, ["a", "b"], mode) is attendu
+def test_required_filter(found, mode, expected):
+    assert pc.required_filter(found, ["a", "b"], mode) is expected
 
 
-def test_filtre_sans_obligatoire():
-    assert pc.filtre_obligatoire({"a": False}, [], "tous")
+def test_filter_without_required():
+    assert pc.required_filter({"a": False}, [], "all")
 
 
-def test_nettoyer_tag():
-    assert pc.nettoyer_tag("Léa & Tom") == "Léa-Tom"
-    assert pc.nettoyer_tag("!!!") == "x"
+def test_clean_tag():
+    assert pc.clean_tag("Léa & Tom") == "Léa-Tom"
+    assert pc.clean_tag("!!!") == "x"
 
 
-def test_evaluateur_sans_visage_ni_element(cfg):
-    cfg.visages_actifs = False
-    ev = pc.Evaluateur(cfg, vecteur(1.0))
-    entry = {"clip_emb": vecteur(1.0).tolist(), "score": 0.5, "mois": "2024-01",
-             "timestamp": "2024-01-02T10:00:00", "is_portrait": False}
-    c = ev.evaluer(pc.Path("a.jpg"), entry)
-    pe, _, _, pa = pc.poids_effectifs(cfg, False)
-    ambiance = min(1.0, (1.0 + cfg.ambiance_decalage) / cfg.ambiance_amplitude)
-    assert c.score == pytest.approx(pe * 0.5 + pa * ambiance)
-    assert c.composantes["nettete"] is None and c.composantes["bonus"] == []
+def _entry(**extra):
+    return {"clip_emb": vector(1.0).tolist(), "score": 0.5, "month": "2024-01",
+            "timestamp": "2024-01-02T10:00:00", "is_portrait": False, **extra}
 
 
-def test_evaluateur_element_obligatoire_rejette(cfg):
-    cfg.visages_actifs = False
-    cfg.elements_actifs = True
-    cfg.elements = [pc.CibleElement("mer", ["sea"], 0.5, True, 0.0, vecteur(0.0, 1.0))]
-    ev = pc.Evaluateur(cfg, vecteur(1.0))
-    entry = {"clip_emb": vecteur(1.0).tolist(), "score": 0.5, "mois": "2024-01",
-             "timestamp": "2024-01-02T10:00:00", "is_portrait": False}
-    assert ev.evaluer(pc.Path("a.jpg"), entry) is None
-    assert ev.rejets["éléments obligatoires absents"] == 1
+def test_scorer_without_face_or_element(cfg):
+    cfg.faces_enabled = False
+    scorer = pc.Scorer(cfg, vector(1.0))
+    c = scorer.evaluate(pc.Path("a.jpg"), _entry())
+    wa, _, _, wm = pc.effective_weights(cfg, False)
+    mood = min(1.0, (1.0 + cfg.mood_offset) / cfg.mood_amplitude)
+    assert c.score == pytest.approx(wa * 0.5 + wm * mood)
+    assert c.components["sharpness"] is None and c.components["bonus"] == []
 
 
-# --- Sélection ----------------------------------------------------------------
+def test_scorer_required_element_rejects(cfg):
+    cfg.faces_enabled = False
+    cfg.elements_enabled = True
+    cfg.elements = [pc.ElementTarget("sea", ["sea"], 0.5, True, 0.0, vector(0.0, 1.0))]
+    scorer = pc.Scorer(cfg, vector(1.0))
+    assert scorer.evaluate(pc.Path("a.jpg"), _entry()) is None
+    assert scorer.rejections[pc.REJECT_ELEMENTS] == 1
+
+
+# --- Selection ------------------------------------------------------------------
 
 @pytest.fixture
 def cfg_sel(cfg):
-    cfg.cible_photos_total = 3
-    cfg.guide_par_mois = 999
-    cfg.seuil_mois_creux = 0
-    cfg.max_ratio_portrait = 1.0
-    cfg.seuil_evenement_heures = 2.0
-    cfg.ecart_minutes_min = 0.0
-    cfg.seuil_similarite_clip = 0.95
+    cfg.target_photo_count = 3
+    cfg.monthly_guide = 999
+    cfg.sparse_month_threshold = 0
+    cfg.max_portrait_ratio = 1.0
+    cfg.event_gap_hours = 2.0
+    cfg.min_gap_minutes = 0.0
+    cfg.clip_similarity_threshold = 0.95
     return cfg
 
 
-def test_un_champion_par_evenement_d_abord(cfg_sel, fabrique_candidats):
-    # Événement 1 : trois excellentes photos à 1 min d'intervalle ; puis deux événements moyens.
-    cands = fabrique_candidats([0.9, 0.89, 0.88, 0.5, 0.4])
-    debut = datetime(2024, 1, 1, 12)
+def test_best_of_each_event_first(cfg_sel, make_candidates):
+    # Event 1: three excellent photos 1 min apart; then two average events.
+    cands = make_candidates([0.9, 0.89, 0.88, 0.5, 0.4])
+    start = datetime(2024, 1, 1, 12)
     for i, c in enumerate(cands):
-        c.dt = debut + (timedelta(minutes=i) if i < 3 else timedelta(days=i))
-    choix = pc.selectionner(cands, cfg_sel)
-    assert {c.path.name for c in choix} == {"img000.jpg", "img003.jpg", "img004.jpg"}
-    assert all(c.raison == pc.RAISON_CHAMPION for c in choix)
-    taille = {c.path.name: c.taille_evenement for c in choix}
-    assert taille == {"img000.jpg": 3, "img003.jpg": 1, "img004.jpg": 1}
+        c.dt = start + (timedelta(minutes=i) if i < 3 else timedelta(days=i))
+    picked = pc.select(cands, cfg_sel)
+    assert {c.path.name for c in picked} == {"img000.jpg", "img003.jpg", "img004.jpg"}
+    assert all(c.reason == pc.REASON_BEST_OF_EVENT for c in picked)
+    sizes = {c.path.name: c.event_size for c in picked}
+    assert sizes == {"img000.jpg": 3, "img003.jpg": 1, "img004.jpg": 1}
 
 
-def test_complete_avec_la_reserve(cfg_sel, fabrique_candidats):
-    cands = fabrique_candidats([0.9, 0.8, 0.7, 0.6], pas=timedelta(minutes=5))  # un seul événement
-    choix = pc.selectionner(cands, cfg_sel)
-    assert len(choix) == 3
-    assert [c.raison for c in choix].count(pc.RAISON_CHAMPION) == 1
-    assert [c.raison for c in choix].count(pc.RAISON_RESERVE) == 2
-    assert choix == sorted(choix, key=lambda c: c.dt)
+def test_fills_up_from_reserve(cfg_sel, make_candidates):
+    cands = make_candidates([0.9, 0.8, 0.7, 0.6], step=timedelta(minutes=5))  # a single event
+    picked = pc.select(cands, cfg_sel)
+    assert len(picked) == 3
+    assert [c.reason for c in picked].count(pc.REASON_BEST_OF_EVENT) == 1
+    assert [c.reason for c in picked].count(pc.REASON_EXTRA) == 2
+    assert picked == sorted(picked, key=lambda c: c.dt)
 
 
-def test_anti_rafale(cfg_sel, fabrique_candidats):
-    cfg_sel.ecart_minutes_min = 10
-    cands = fabrique_candidats([0.9, 0.8, 0.7], pas=timedelta(minutes=3))
-    assert len(pc.selectionner(cands, cfg_sel)) == 1
+def test_burst_filter(cfg_sel, make_candidates):
+    cfg_sel.min_gap_minutes = 10
+    cands = make_candidates([0.9, 0.8, 0.7], step=timedelta(minutes=3))
+    assert len(pc.select(cands, cfg_sel)) == 1
 
 
-def test_anti_doublon_clip(cfg_sel, fabrique_candidats):
-    cands = fabrique_candidats([0.9, 0.8, 0.7])
+def test_clip_duplicate_filter(cfg_sel, make_candidates):
+    cands = make_candidates([0.9, 0.8, 0.7])
     for c in cands:
-        c.emb = vecteur(1.0)
-    assert len(pc.selectionner(cands, cfg_sel)) == 1
+        c.emb = vector(1.0)
+    assert len(pc.select(cands, cfg_sel)) == 1
 
 
-def test_ratio_portrait_puis_complement(cfg_sel, fabrique_candidats):
-    cfg_sel.max_ratio_portrait = 0.3  # ceil(3 × 0.3) = au plus 1 verticale
-    cands = fabrique_candidats([0.9, 0.8, 0.7, 0.6], portraits=[True, True, True, False])
-    choix = pc.selectionner(cands, cfg_sel)
-    assert len(choix) == 3
-    raisons = {c.path.name: c.raison for c in choix}
-    assert raisons["img000.jpg"] == pc.RAISON_CHAMPION
-    assert raisons["img003.jpg"] == pc.RAISON_CHAMPION
-    assert raisons["img001.jpg"] == pc.RAISON_COMPLEMENT
+def test_portrait_ratio_then_filler(cfg_sel, make_candidates):
+    cfg_sel.max_portrait_ratio = 0.3  # ceil(3 × 0.3) = at most 1 vertical
+    cands = make_candidates([0.9, 0.8, 0.7, 0.6], portraits=[True, True, True, False])
+    picked = pc.select(cands, cfg_sel)
+    assert len(picked) == 3
+    reasons = {c.path.name: c.reason for c in picked}
+    assert reasons["img000.jpg"] == pc.REASON_BEST_OF_EVENT
+    assert reasons["img003.jpg"] == pc.REASON_BEST_OF_EVENT
+    assert reasons["img001.jpg"] == pc.REASON_FILLER
 
 
-def test_guide_mensuel(cfg_sel):
-    cfg_sel.guide_par_mois = 2
-    cfg_sel.penalite_surcharge_mois = 0.1
-    cfg_sel.seuil_mois_creux = 1
-    cfg_sel.bonus_mois_creux = 0.05
-    c = candidat("a.jpg", 1.0, datetime(2024, 1, 1))
-    compteur = {"2024-01": 0}
-    assert pc.score_effectif_avec_guide_mensuel(c, compteur, cfg_sel) == pytest.approx(1.05)
-    compteur["2024-01"] = 1
-    assert pc.score_effectif_avec_guide_mensuel(c, compteur, cfg_sel) == pytest.approx(1.0)
-    compteur["2024-01"] = 3
-    assert pc.score_effectif_avec_guide_mensuel(c, compteur, cfg_sel) == pytest.approx(0.8)
+def test_monthly_guide(cfg_sel):
+    cfg_sel.monthly_guide = 2
+    cfg_sel.month_overload_penalty = 0.1
+    cfg_sel.sparse_month_threshold = 1
+    cfg_sel.sparse_month_bonus = 0.05
+    c = candidate("a.jpg", 1.0, datetime(2024, 1, 1))
+    count = {"2024-01": 0}
+    assert pc.score_with_monthly_guide(c, count, cfg_sel) == pytest.approx(1.05)
+    count["2024-01"] = 1
+    assert pc.score_with_monthly_guide(c, count, cfg_sel) == pytest.approx(1.0)
+    count["2024-01"] = 3
+    assert pc.score_with_monthly_guide(c, count, cfg_sel) == pytest.approx(0.8)
 
 
-def test_ajustement_mois_enregistre(cfg_sel, fabrique_candidats):
-    cfg_sel.seuil_mois_creux = 1
-    cfg_sel.bonus_mois_creux = 0.05
-    choix = pc.selectionner(fabrique_candidats([0.9]), cfg_sel)
-    assert choix[0].ajustement_mois == pytest.approx(0.05)
+def test_month_adjustment_recorded(cfg_sel, make_candidates):
+    cfg_sel.sparse_month_threshold = 1
+    cfg_sel.sparse_month_bonus = 0.05
+    picked = pc.select(make_candidates([0.9]), cfg_sel)
+    assert picked[0].month_adjustment == pytest.approx(0.05)
 
 
-def test_selection_vide(cfg_sel):
-    assert pc.selectionner([], cfg_sel) == []
+def test_empty_selection(cfg_sel):
+    assert pc.select([], cfg_sel) == []
 
 
-def test_exclure_visages(cfg):
-    cfg.exclure_visages = True
-    cfg.personnes = []
-    ev = pc.Evaluateur(cfg, vecteur(1.0))
-    base = {"clip_emb": vecteur(1.0).tolist(), "score": 0.5, "mois": "2024-01",
-            "timestamp": "2024-01-02T10:00:00", "is_portrait": False}
-    visage = {"emb": [0.0], "sharp": 0.5, "pose_eyes": 0.5}
-    lointain = dict(base, face_details=[dict(visage, area=cfg.taille_min_visage / 2)])
-    proche = dict(base, face_details=[dict(visage, area=cfg.taille_min_visage * 2)])
-    assert ev.evaluer(pc.Path("a.jpg"), lointain) is not None
-    assert ev.evaluer(pc.Path("b.jpg"), proche) is None
-    assert ev.rejets["visages présents (exclusion)"] == 1
+def test_exclude_faces(cfg):
+    cfg.exclude_faces = True
+    cfg.people = []
+    scorer = pc.Scorer(cfg, vector(1.0))
+    face = {"emb": [0.0], "sharp": 0.5, "pose_eyes": 0.5}
+    far = _entry(face_details=[dict(face, area=cfg.min_face_size / 2)])
+    close = _entry(face_details=[dict(face, area=cfg.min_face_size * 2)])
+    assert scorer.evaluate(pc.Path("a.jpg"), far) is not None
+    assert scorer.evaluate(pc.Path("b.jpg"), close) is None
+    assert scorer.rejections[pc.REJECT_FACES] == 1
 
 
-def test_exclure_visages_incompatible_avec_obligatoires(profil):
-    with pytest.raises(pc.ErreurConfig, match="exclure_visages"):
-        pc.charger_config(profil(
-            '[reconnaissance_visages]\nactiver = true\nexclure_visages = true\n'
-            'cibles = [{ nom = "x", dossier_modeles = "ref", obligatoire = true }]\n'))
+def test_exclude_faces_incompatible_with_required(profile):
+    with pytest.raises(pc.ConfigError, match="exclude_faces"):
+        pc.load_config(profile(
+            '[face_recognition]\nenabled = true\nexclude_faces = true\n'
+            'targets = [{ name = "x", reference_dir = "ref", required = true }]\n'))
 
 
-def test_ambiance_sans_prompt_negatif_utilise_reference_neutre(cfg):
-    class Encodeur:
+def test_mood_without_negative_prompt_uses_neutral_reference(cfg):
+    class Encoder:
         def __init__(self):
-            self.appels = []
+            self.calls = []
 
-        def encoder_textes(self, textes):
-            self.appels.append(list(textes))
-            return vecteur(1.0) if textes == cfg.prompts_positifs else vecteur(0.0, 1.0)
+        def encode_texts(self, texts):
+            self.calls.append(list(texts))
+            return vector(1.0) if texts == cfg.positive_prompts else vector(0.0, 1.0)
 
-    cfg.prompts_negatifs = []
-    enc = Encodeur()
-    pc.vecteur_ambiance(cfg, enc)
-    assert enc.appels[-1] == pc.PROMPTS_NEUTRES
+    cfg.negative_prompts = []
+    enc = Encoder()
+    pc.mood_vector(cfg, enc)
+    assert enc.calls[-1] == pc.NEUTRAL_PROMPTS

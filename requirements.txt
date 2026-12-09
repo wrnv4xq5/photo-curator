@@ -1,17 +1,17 @@
-# Bibliothèques Python de Photo Curator, versions épinglées.
-# Ensemble testé le 2026-12-02 (Python 3.14, torch 2.15 / torchvision 0.29).
+# Photo Curator's Python libraries, pinned versions.
+# Set tested on 2026-12-02 (Python 3.14, torch 2.15 / torchvision 0.29).
 #
-# Non listés ici, car installés à part par install.sh / install.ps1 :
-#   - torch, torchvision : depuis l'index PyTorch adapté au GPU (CUDA, ROCm, CPU) ;
-#   - facenet-pytorch : voir requirements-nodeps.txt (installé avec --no-deps).
+# Not listed here, because install.sh / install.ps1 install them separately:
+#   - torch, torchvision: from the PyTorch index matching the GPU (CUDA, ROCm, CPU);
+#   - facenet-pytorch: see requirements-nodeps.txt (installed with --no-deps).
 #
-# Pour mettre à jour : modifier les versions, relancer ./install.sh puis
-# `.venv/bin/python -m pytest` et une exécution réelle.
+# To update: change the versions, run ./install.sh again, then
+# `.venv/bin/python -m pytest` and one real run.
 
 numpy==2.5.4 ; python_version >= "3.12"
-numpy>=2.1,<2.5 ; python_version < "3.12"   # numpy 2.5 exige Python 3.12
+numpy>=2.1,<2.5 ; python_version < "3.12"   # numpy 2.5 requires Python 3.12
 pillow==13.0.0
 pyiqa==0.1.17
 tqdm==4.70.1
-# OpenAI CLIP n'est pas publié sur PyPI : commit figé du dépôt GitHub.
+# OpenAI CLIP is not published on PyPI: pinned commit of the GitHub repository.
 clip @ git+https://github.com/openai/CLIP.git@d05afc436d78f1c48dc0dbf8e5980a9d471f35f6

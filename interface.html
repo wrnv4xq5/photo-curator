@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,7 @@
   --bg: #f6f6f4; --surface: #ffffff; --surface-2: #f0f0ed; --text: #1d1d1b; --muted: #6b6b66;
   --border: #deded9; --accent: #2f6f5e; --accent-text: #ffffff; --accent-soft: #e3efeb; --danger: #b3412f; --warn: #a76b00;
   --ok: #2f7a45; --log-bg: #1c1d1f; --log-text: #e3e3e0; --radius: 10px;
-  --entete: 56px; --barre: 60px;
+  --header-h: 56px; --runbar-h: 60px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -21,7 +21,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-padding-top: calc(var(--entete) + 16px); }
+html { scroll-padding-top: calc(var(--header-h) + 16px); }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 select, input, textarea, button { font: inherit; color: inherit; }
@@ -33,76 +33,79 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 button { padding: 7px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; white-space: nowrap; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: .5; cursor: default; }
-button.primaire { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
 button.danger { color: var(--danger); }
-button.discret { border-color: transparent; background: none; }
-button.discret:hover:not(:disabled) { background: var(--surface-2); border-color: transparent; }
-button.lien { border: none; background: none; color: var(--accent); padding: 4px 6px; }
-button.lien.danger { color: var(--danger); }
+button.quiet { border-color: transparent; background: none; }
+button.quiet:hover:not(:disabled) { background: var(--surface-2); border-color: transparent; }
+button.link { border: none; background: none; color: var(--accent); padding: 4px 6px; }
+button.link.danger { color: var(--danger); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.spacer { flex: 1; }
 
-/* ---------------------------------------------------------------- en-tête */
-header { position: sticky; top: 0; z-index: 20; height: var(--entete); display: flex; gap: 10px; align-items: center;
+/* ---------------------------------------------------------------- header */
+header { position: sticky; top: 0; z-index: 20; height: var(--header-h); display: flex; gap: 10px; align-items: center;
   padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
 header h1 { font-size: 16px; margin: 0 6px 0 0; font-weight: 650; white-space: nowrap; }
-#profil { width: auto; min-width: 200px; max-width: 40vw; }
-.espace { flex: 1; }
-#sale { color: var(--warn); font-size: 12.5px; white-space: nowrap; }
-#sale::before { content: "● "; }
-@media (max-width: 700px) { header { gap: 6px; padding: 0 12px; } header h1, #sale, #btn-recharger, .espace { display: none; }
-  #profil { min-width: 0; flex: 1; } #btn-enregistrer-sous { padding: 7px 8px; } }
+#profile { width: auto; min-width: 200px; max-width: 40vw; }
+#unsaved { color: var(--warn); font-size: 12.5px; white-space: nowrap; }
+#unsaved::before { content: "● "; }
+.lang-switch { display: flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; flex: none; }
+.lang-switch button { border: none; border-radius: 0; padding: 5px 9px; font-size: 12px; font-weight: 600; color: var(--muted); background: none; }
+.lang-switch button[aria-pressed=true] { background: var(--accent-soft); color: var(--text); }
+@media (max-width: 760px) { header { gap: 6px; padding: 0 12px; } header h1, #unsaved, #btn-reload, header .spacer { display: none; }
+  #profile { min-width: 0; flex: 1; } #btn-save-as { padding: 7px 8px; } }
 
-/* ---------------------------------------------------------------- mise en page */
+/* ---------------------------------------------------------------- layout */
 .page { display: grid; grid-template-columns: 210px minmax(0, 720px); gap: 32px; justify-content: center;
-  padding: 24px 20px calc(var(--barre) + 40px); }
-nav#sommaire { position: sticky; top: calc(var(--entete) + 24px); align-self: start; }
-nav#sommaire ul { list-style: none; margin: 0; padding: 0; }
-nav#sommaire a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px;
+  padding: 24px 20px calc(var(--runbar-h) + 40px); }
+nav#toc { position: sticky; top: calc(var(--header-h) + 24px); align-self: start; }
+nav#toc ul { list-style: none; margin: 0; padding: 0; }
+nav#toc a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px;
   border-radius: 7px; color: var(--muted); text-decoration: none; }
-nav#sommaire a:hover { background: var(--surface-2); color: var(--text); }
-nav#sommaire a.actif { background: var(--accent-soft); color: var(--text); font-weight: 600; }
-nav#sommaire .groupe { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 18px 10px 4px; }
-.point { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
-.point.on { background: var(--ok); }
+nav#toc a:hover { background: var(--surface-2); color: var(--text); }
+nav#toc a.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+nav#toc .group { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 18px 10px 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
+.dot.on { background: var(--ok); }
 @media (max-width: 900px) {
   .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 0; }
-  nav#sommaire { top: var(--entete); z-index: 10; margin: 0 -20px 16px; padding: 8px 12px; background: var(--bg);
+  nav#toc { top: var(--header-h); z-index: 10; margin: 0 -20px 16px; padding: 8px 12px; background: var(--bg);
     border-bottom: 1px solid var(--border); overflow-x: auto; }
-  nav#sommaire ul { display: flex; gap: 4px; }
-  nav#sommaire a { white-space: nowrap; }
-  nav#sommaire .groupe { display: none; }
-  html { scroll-padding-top: calc(var(--entete) + 64px); }
+  nav#toc ul { display: flex; gap: 4px; }
+  nav#toc a { white-space: nowrap; }
+  nav#toc .group { display: none; }
+  html { scroll-padding-top: calc(var(--header-h) + 64px); }
 }
 
 /* ---------------------------------------------------------------- sections */
 .sec { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 20px; }
-.sec-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px 4px; }
-.sec-tete h2 { font-size: 17px; margin: 0; font-weight: 650; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px 4px; }
+.sec-head h2 { font-size: 17px; margin: 0; font-weight: 650; }
 .sec-note { color: var(--muted); font-size: 13px; margin: 2px 22px 0; }
-.sec-corps { padding: 0 22px 8px; }
+.sec-body { padding: 0 22px 8px; }
 .sec-off { padding: 4px 22px 18px; color: var(--muted); font-size: 13px; }
 details.sec > summary { list-style: none; cursor: pointer; }
 details.sec > summary::-webkit-details-marker { display: none; }
 details.sec > summary h2::before { content: "▸"; display: inline-block; margin-right: 8px; color: var(--muted); transition: transform .15s; }
 details.sec[open] > summary h2::before { transform: rotate(90deg); }
 details.sec:not([open]) > summary { padding-bottom: 16px; }
-h2.titre-avance { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 36px 4px 12px; font-weight: 600; }
-.bandeau { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; font-size: 13px; }
+h2.advanced-title { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 36px 4px 12px; font-weight: 600; }
+.banner { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; font-size: 13px; }
 
-/* ---------------------------------------------------------------- réglages */
-.reglage { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label valeur" "ctrl ctrl" "aide aide";
+/* ---------------------------------------------------------------- settings */
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "ctrl ctrl" "help help";
   gap: 6px 16px; padding: 18px 0; border-top: 1px solid var(--border); align-items: center; }
-.sec-corps > .reglage:first-child, .sec-corps > :first-child > .reglage:first-child { border-top: none; }
-.reglage > .titre { grid-area: label; font-weight: 550; }
-.reglage > .valeur-bloc { grid-area: valeur; display: flex; align-items: center; gap: 6px; }
-.reglage > .ctrl { grid-area: ctrl; min-width: 0; }
-.reglage > .aide { grid-area: aide; color: var(--muted); font-size: 12.5px; }
-.reglage.bool { grid-template-areas: "label valeur" "aide valeur"; gap: 2px 16px; }
-.valeur-bloc input[type=number] { width: 96px; text-align: right; }
-.unite { color: var(--muted); font-size: 12.5px; min-width: 2.6em; }
+.sec-body > .setting:first-child, .sec-body > :first-child > .setting:first-child { border-top: none; }
+.setting > .label { grid-area: label; font-weight: 550; }
+.setting > .value-box { grid-area: value; display: flex; align-items: center; gap: 6px; }
+.setting > .ctrl { grid-area: ctrl; min-width: 0; }
+.setting > .help { grid-area: help; color: var(--muted); font-size: 12.5px; }
+.setting.bool { grid-template-areas: "label value" "help value"; gap: 2px 16px; }
+.value-box input[type=number] { width: 96px; text-align: right; }
+.unit { color: var(--muted); font-size: 12.5px; min-width: 2.6em; }
 .ctrl > * + * { margin-top: 10px; }
 
-/* interrupteur */
+/* toggle switch */
 input.switch { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; margin: 0; flex: none;
   border-radius: 99px; background: var(--border); position: relative; cursor: pointer; transition: background .15s; }
 input.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
@@ -110,9 +113,9 @@ input.switch::after { content: ""; position: absolute; top: 3px; left: 3px; widt
 input.switch:checked { background: var(--accent); }
 input.switch:checked::after { transform: translateX(16px); }
 input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.interrupteur { display: inline-flex; gap: 10px; align-items: center; cursor: pointer; }
+.toggle { display: inline-flex; gap: 10px; align-items: center; cursor: pointer; }
 
-/* choix segmentés */
+/* segmented choices */
 .segments { display: flex; padding: 3px; gap: 3px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); }
 .segments button { flex: 1 1 0; min-width: 0; border: none; background: none; border-radius: 6px; padding: 6px 8px; line-height: 1.25;
   display: flex; flex-direction: column; align-items: center; color: var(--muted); white-space: normal; text-align: center; }
@@ -121,8 +124,8 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .segments button[aria-pressed=true] { background: var(--surface); color: var(--text); font-weight: 600;
   box-shadow: 0 1px 3px rgba(0,0,0,.15), inset 0 0 0 1px var(--accent); }
 
-/* curseur */
-.piste { position: relative; padding: 8px 0 6px; }
+/* slider */
+.track { position: relative; padding: 8px 0 6px; }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 0; border-radius: 99px; cursor: pointer;
   background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--border) var(--pct, 0%)); display: block; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
@@ -130,207 +133,208 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%;
   background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
-.hors-plage input[type=range] { opacity: .5; }
-.graduation { position: absolute; top: 16px; width: 2px; height: 6px; margin-left: -1px; background: var(--muted); opacity: .5; pointer-events: none; }
+.out-of-range input[type=range] { opacity: .5; }
+.tick { position: absolute; top: 16px; width: 2px; height: 6px; margin-left: -1px; background: var(--muted); opacity: .5; pointer-events: none; }
 
-/* chemins */
-.chemin { display: flex; gap: 8px; }
-.chemin input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
-.etat-chemin { font-size: 12.5px; color: var(--muted); }
-.etat-chemin.ok { color: var(--ok); } .etat-chemin.attention { color: var(--warn); }
+/* paths */
+.path-row { display: flex; gap: 8px; }
+.path-row input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+.path-status { font-size: 12.5px; color: var(--muted); }
+.path-status.ok { color: var(--ok); } .path-status.warn { color: var(--warn); }
 
-/* sous-groupe avancé dans une section */
-details.sous-avance { border-top: 1px solid var(--border); padding: 12px 0 4px; }
-details.sous-avance > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-details.sous-avance > .reglage:first-of-type { border-top: none; }
+/* advanced subgroup inside a section */
+details.sub-advanced { border-top: 1px solid var(--border); padding: 12px 0 4px; }
+details.sub-advanced > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details.sub-advanced > .setting:first-of-type { border-top: none; }
 
-/* poids du score */
-.groupe-poids { border-top: 1px solid var(--border); padding: 18px 0; }
-.sec-corps > .groupe-poids:first-child { border-top: none; }
-.groupe-poids > .titre { font-weight: 550; }
-.groupe-poids > .aide { color: var(--muted); font-size: 12.5px; margin: 2px 0 12px; }
-.barre-poids { display: flex; height: 26px; border-radius: 7px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
-.barre-poids > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11.5px; font-weight: 600;
+/* score weights */
+.weights { border-top: 1px solid var(--border); padding: 18px 0; }
+.sec-body > .weights:first-child { border-top: none; }
+.weights > .label { font-weight: 550; }
+.weights > .help { color: var(--muted); font-size: 12.5px; margin: 2px 0 12px; }
+.weights-bar { display: flex; height: 26px; border-radius: 7px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
+.weights-bar > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11.5px; font-weight: 600;
   overflow: hidden; white-space: nowrap; transition: flex-grow .15s; min-width: 0; }
-.coul0 { background: #2f6f5e; } .coul1 { background: #4a7fc1; } .coul2 { background: #b4762c; } .coul3 { background: #8b5aa8; }
-.puce { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; flex: none; }
-.groupe-poids .reglage { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto; grid-template-areas: "label ctrl valeur";
+.c0 { background: #2f6f5e; } .c1 { background: #4a7fc1; } .c2 { background: #b4762c; } .c3 { background: #8b5aa8; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; flex: none; }
+.weights .setting { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto; grid-template-areas: "label ctrl value";
   padding: 6px 0; border: none; }
-.groupe-poids .reglage > .titre { font-weight: 400; display: flex; align-items: center; }
-.pied-poids { display: flex; align-items: center; gap: 12px; justify-content: flex-end; margin-top: 8px; font-size: 13px; }
-.pied-poids .alerte { color: var(--warn); }
-@media (max-width: 560px) { .groupe-poids .reglage { grid-template-columns: 1fr auto; grid-template-areas: "label valeur" "ctrl ctrl"; } }
+.weights .setting > .label { font-weight: 400; display: flex; align-items: center; }
+.weights-foot { display: flex; align-items: center; gap: 12px; justify-content: flex-end; margin-top: 8px; font-size: 13px; }
+.weights-foot .warn { color: var(--warn); }
+@media (max-width: 560px) { .weights .setting { grid-template-columns: 1fr auto; grid-template-areas: "label value" "ctrl ctrl"; } }
 
-/* personnes / éléments */
+/* people / elements */
 .tables { border-top: 1px solid var(--border); padding: 18px 0 14px; }
-.tables-tete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.tables-tete .titre { font-weight: 550; }
-.vide { color: var(--muted); font-size: 13px; padding: 14px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
+.tables-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.tables-head .label { font-weight: 550; }
+.empty { color: var(--muted); font-size: 13px; padding: 14px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
 .item { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: var(--surface); }
-.item.ouvert { border-color: var(--accent); }
-.item-ligne { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 4px; }
-.item-resume { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; border: none; background: none; padding: 8px 10px; }
-.item-resume .nom { font-weight: 600; }
-.item-resume .detail { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.item-resume .chevron { color: var(--muted); transition: transform .15s; }
-.item.ouvert .chevron { transform: rotate(90deg); }
+.item.open { border-color: var(--accent); }
+.item-row { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 4px; }
+.item-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; border: none; background: none; padding: 8px 10px; }
+.item-summary .name { font-weight: 600; }
+.item-summary .detail { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.item-summary .chevron { color: var(--muted); transition: transform .15s; }
+.item.open .chevron { transform: rotate(90deg); }
 .badge { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-.badge.fort { color: var(--accent); border-color: currentColor; }
-.item-editeur { padding: 0 16px 6px; border-top: 1px solid var(--border); }
-.item-editeur > .reglage:first-child { border-top: none; }
+.badge.strong { color: var(--accent); border-color: currentColor; }
+.item-editor { padding: 0 16px 6px; border-top: 1px solid var(--border); }
+.item-editor > .setting:first-child { border-top: none; }
 
-/* ---------------------------------------------------------------- barre d'exécution */
-#barre { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: var(--barre); display: flex; align-items: center; gap: 10px;
+/* ---------------------------------------------------------------- run bar */
+#runbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: var(--runbar-h); display: flex; align-items: center; gap: 10px;
   padding: 0 20px; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0,0,0,.06); }
-#btn-lancer, #btn-arreter { min-width: 120px; }
-#etat-run { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
-#statut { font-weight: 550; white-space: nowrap; }
-#statut.ok { color: var(--ok); } #statut.ko { color: var(--danger); } #statut.run { color: var(--warn); }
-#progression { flex: 1; min-width: 80px; max-width: 520px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-.prog-tete { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; overflow: hidden; }
-.barre-prog { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
-#prog-barre { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
-@media (max-width: 700px) { #btn-lancer, #btn-arreter { min-width: 0; } .prog-tete span:first-child { display: none; } #btn-planche-rapide { display: none; } }
+#btn-run, #btn-stop { min-width: 120px; }
+#run-state { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
+#status { font-weight: 550; white-space: nowrap; }
+#status.ok { color: var(--ok); } #status.ko { color: var(--danger); } #status.run { color: var(--warn); }
+#progress { flex: 1; min-width: 80px; max-width: 520px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.progress-head { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; overflow: hidden; }
+.progress-track { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+#progress-bar { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+@media (max-width: 700px) { #btn-run, #btn-stop { min-width: 0; } .progress-head span:first-child { display: none; } #btn-view-sheet { display: none; } }
 
-.popover { position: fixed; right: 16px; bottom: calc(var(--barre) + 8px); z-index: 40; width: min(400px, calc(100vw - 32px));
+.popover { position: fixed; right: 16px; bottom: calc(var(--runbar-h) + 8px); z-index: 40; width: min(400px, calc(100vw - 32px));
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 32px rgba(0,0,0,.2); padding: 8px; }
-.popover .entree-menu { display: block; width: 100%; text-align: left; border: none; background: none; padding: 9px 12px; border-radius: 6px; }
-.popover .entree-menu:hover { background: var(--surface-2); }
+.popover .menu-item { display: block; width: 100%; text-align: left; border: none; background: none; padding: 9px 12px; border-radius: 6px; }
+.popover .menu-item:hover { background: var(--surface-2); }
 .popover hr { border: none; border-top: 1px solid var(--border); margin: 8px 0; }
-.popover .bloc { padding: 6px 12px 8px; }
-.popover .bloc > label.titre { display: block; font-weight: 550; margin-bottom: 6px; }
+.popover .block { padding: 6px 12px 8px; }
+.popover .block > label.label { display: block; font-weight: 550; margin-bottom: 6px; }
 #test-env { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
 
-#tiroir { position: fixed; left: 0; right: 0; bottom: var(--barre); z-index: 25; height: min(45vh, 420px); display: flex; flex-direction: column;
+#drawer { position: fixed; left: 0; right: 0; bottom: var(--runbar-h); z-index: 25; height: min(45vh, 420px); display: flex; flex-direction: column;
   background: var(--log-bg); border-top: 1px solid var(--border); box-shadow: 0 -8px 24px rgba(0,0,0,.2); }
-.tiroir-tete { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 6px 20px; color: var(--log-text); font-weight: 600; font-size: 13px; }
-.tiroir-tete button { color: var(--log-text); }
-#journal { flex: 1; margin: 0; padding: 4px 20px 14px; overflow: auto; color: var(--log-text);
+.drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 6px 20px; color: var(--log-text); font-weight: 600; font-size: 13px; }
+.drawer-head button { color: var(--log-text); }
+#log { flex: 1; margin: 0; padding: 4px 20px 14px; overflow: auto; color: var(--log-text);
   font: 12px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
 
-#toast { position: fixed; left: 50%; bottom: calc(var(--barre) + 16px); transform: translateX(-50%); max-width: min(640px, calc(100vw - 32px));
+#toast { position: fixed; left: 50%; bottom: calc(var(--runbar-h) + 16px); transform: translateX(-50%); max-width: min(640px, calc(100vw - 32px));
   padding: 10px 14px; border-radius: 8px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.2);
   opacity: 0; pointer-events: none; transition: opacity .2s; white-space: pre-line; z-index: 50; }
 #toast.visible { opacity: 1; }
-#toast.erreur { background: var(--danger); color: #fff; }
+#toast.error { background: var(--danger); color: #fff; }
 
-/* ---------------------------------------------------------------- explorateur */
-dialog#explorateur { width: min(760px, calc(100vw - 24px)); height: min(600px, calc(100vh - 24px)); padding: 0;
+/* ---------------------------------------------------------------- file browser */
+dialog#browser { width: min(760px, calc(100vw - 24px)); height: min(600px, calc(100vh - 24px)); padding: 0;
   border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-dialog#explorateur[open] { display: flex; }
+dialog#browser[open] { display: flex; }
 dialog::backdrop { background: rgba(0,0,0,.4); }
-.exp { display: flex; flex-direction: column; width: 100%; min-height: 0; }
-.exp-tete { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 8px; }
-.exp-tete h3 { margin: 0; font-size: 15px; }
-.exp-chemin { display: flex; gap: 6px; align-items: center; padding: 0 16px 10px; border-bottom: 1px solid var(--border); }
-#exp-fil { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 1; min-width: 0; }
-#exp-fil button { border: none; background: none; padding: 2px 5px; border-radius: 4px; }
-#exp-fil button:hover { background: var(--surface-2); }
-#exp-fil button:last-child { font-weight: 600; }
-#exp-fil .sep { color: var(--muted); }
-#exp-saisie { flex: 1; font-family: var(--mono); font-size: 12.5px; }
-.exp-corps { flex: 1; display: grid; grid-template-columns: 190px 1fr; min-height: 0; }
-@media (max-width: 600px) { .exp-corps { grid-template-columns: 1fr; } #exp-raccourcis { display: none; } }
-#exp-raccourcis { list-style: none; margin: 0; padding: 8px; border-right: 1px solid var(--border); overflow: auto; background: var(--surface-2); }
-#exp-raccourcis button { width: 100%; text-align: left; border: none; background: none; padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; }
-#exp-raccourcis button:hover { background: var(--surface); }
-#exp-liste { overflow: auto; padding: 6px; outline: none; }
-.entree { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 5px; }
-.entree:hover, .entree:focus-visible { background: var(--surface-2); outline: none; }
-.entree.choisi { background: var(--accent); color: var(--accent-text); }
-.entree .ico { width: 18px; text-align: center; flex: none; }
-.entree.fichier { color: var(--muted); }
-.entree.fichier.choisi { color: var(--accent-text); }
-.exp-vide { color: var(--muted); padding: 16px; text-align: center; }
-.exp-pied { border-top: 1px solid var(--border); padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
-#exp-info { font-size: 12.5px; color: var(--muted); }
-#exp-info strong { color: var(--text); }
-#exp-nom-bloc { display: flex; gap: 8px; align-items: center; }
-#exp-nom-bloc label { white-space: nowrap; font-weight: 500; }
-#exp-resultat { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.ligne { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.br { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+.br-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 8px; }
+.br-head h3 { margin: 0; font-size: 15px; }
+.br-path { display: flex; gap: 6px; align-items: center; padding: 0 16px 10px; border-bottom: 1px solid var(--border); }
+#br-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 1; min-width: 0; }
+#br-crumbs button { border: none; background: none; padding: 2px 5px; border-radius: 4px; }
+#br-crumbs button:hover { background: var(--surface-2); }
+#br-crumbs button:last-child { font-weight: 600; }
+#br-crumbs .sep { color: var(--muted); }
+#br-typed { flex: 1; font-family: var(--mono); font-size: 12.5px; }
+.br-body { flex: 1; display: grid; grid-template-columns: 190px 1fr; min-height: 0; }
+@media (max-width: 600px) { .br-body { grid-template-columns: 1fr; } #br-shortcuts { display: none; } }
+#br-shortcuts { list-style: none; margin: 0; padding: 8px; border-right: 1px solid var(--border); overflow: auto; background: var(--surface-2); }
+#br-shortcuts button { width: 100%; text-align: left; border: none; background: none; padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; }
+#br-shortcuts button:hover { background: var(--surface); }
+#br-list { overflow: auto; padding: 6px; outline: none; }
+.entry { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 5px; }
+.entry:hover, .entry:focus-visible { background: var(--surface-2); outline: none; }
+.entry.selected { background: var(--accent); color: var(--accent-text); }
+.entry .icon { width: 18px; text-align: center; flex: none; }
+.entry.file { color: var(--muted); }
+.entry.file.selected { color: var(--accent-text); }
+.br-empty { color: var(--muted); padding: 16px; text-align: center; }
+.br-foot { border-top: 1px solid var(--border); padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+#br-info { font-size: 12.5px; color: var(--muted); }
+#br-info strong { color: var(--text); }
+#br-name-row { display: flex; gap: 8px; align-items: center; }
+#br-name-row label { white-space: nowrap; font-weight: 500; }
+#br-result { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 </style>
 </head>
 <body>
 <header>
   <h1>Photo Curator</h1>
-  <label for="profil" class="sr">Profil</label>
-  <select id="profil" title="Profil de configuration"></select>
-  <button id="btn-recharger" class="discret" title="Recharger le fichier depuis le disque">Recharger</button>
-  <span class="espace"></span>
-  <span id="sale" hidden>Modifications non enregistrées</span>
-  <button id="btn-enregistrer-sous" class="discret">Enregistrer sous…</button>
-  <button id="btn-enregistrer">Enregistrer</button>
+  <label for="profile" class="sr" data-i18n="header.profile"></label>
+  <select id="profile" data-i18n-title="header.profile"></select>
+  <button id="btn-reload" class="quiet" data-i18n="header.reload" data-i18n-title="header.reload_title"></button>
+  <span class="spacer"></span>
+  <span id="unsaved" hidden data-i18n="header.unsaved"></span>
+  <div class="lang-switch" role="group" data-i18n-aria="header.language" id="lang-switch"></div>
+  <button id="btn-save-as" class="quiet" data-i18n="header.save_as"></button>
+  <button id="btn-save" data-i18n="header.save"></button>
 </header>
 
 <div class="page">
-  <nav id="sommaire" aria-label="Sections"></nav>
-  <main id="formulaire"></main>
+  <nav id="toc" data-i18n-aria="nav.label"></nav>
+  <main id="form"></main>
 </div>
 
-<section id="tiroir" hidden aria-label="Journal d'exécution">
-  <div class="tiroir-tete"><span>Journal</span><button class="discret" id="btn-fermer-journal" title="Fermer">✕</button></div>
-  <pre id="journal">Le journal de l'exécution s'affichera ici.</pre>
+<section id="drawer" hidden data-i18n-aria="run.log_title">
+  <div class="drawer-head"><span data-i18n="run.log"></span><button class="quiet" id="btn-close-log" data-i18n-title="run.close">✕</button></div>
+  <pre id="log"></pre>
 </section>
 
-<footer id="barre">
-  <button id="btn-lancer" class="primaire">▶ Lancer</button>
-  <button id="btn-arreter" class="danger" hidden>■ Arrêter</button>
-  <div id="etat-run">
-    <span id="statut">Prêt</span>
-    <div id="progression" hidden>
-      <div class="prog-tete"><span id="prog-titre"></span><span id="prog-texte"></span></div>
-      <div class="barre-prog"><div id="prog-barre"></div></div>
+<footer id="runbar">
+  <button id="btn-run" class="primary"></button>
+  <button id="btn-stop" class="danger" hidden data-i18n="run.stop"></button>
+  <div id="run-state">
+    <span id="status"></span>
+    <div id="progress" hidden>
+      <div class="progress-head"><span id="progress-title"></span><span id="progress-text"></span></div>
+      <div class="progress-track"><div id="progress-bar"></div></div>
     </div>
   </div>
-  <button id="btn-planche-rapide" hidden>Voir la planche contact</button>
-  <button id="btn-journal" aria-expanded="false" aria-controls="tiroir">Journal ▴</button>
-  <button id="btn-plus" aria-haspopup="true" aria-expanded="false" aria-controls="menu-plus" title="Plus d'options">⋯</button>
+  <button id="btn-view-sheet" hidden data-i18n="run.view_sheet"></button>
+  <button id="btn-log" aria-expanded="false" aria-controls="drawer"></button>
+  <button id="btn-more" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" data-i18n-title="run.more">⋯</button>
 </footer>
 
-<div id="menu-plus" class="popover" hidden>
-  <button class="entree-menu" id="btn-sortie">📂 Ouvrir le dossier de la sélection</button>
-  <button class="entree-menu" id="btn-planche">🖼 Ouvrir la planche contact</button>
+<div id="more-menu" class="popover" hidden>
+  <button class="menu-item" id="btn-open-output" data-i18n="run.open_output"></button>
+  <button class="menu-item" id="btn-open-sheet" data-i18n="run.open_sheet"></button>
   <hr>
-  <div class="bloc">
-    <label class="titre" for="python">Interpréteur Python</label>
-    <div class="chemin">
+  <div class="block">
+    <label class="label" for="python" data-i18n="run.python"></label>
+    <div class="path-row">
       <input type="text" id="python" spellcheck="false">
-      <button id="btn-python" title="Choisir l'interpréteur">📁</button>
-      <button id="btn-tester">Tester</button>
+      <button id="btn-python" data-i18n-title="run.choose_python">📁</button>
+      <button id="btn-test" data-i18n="run.test"></button>
     </div>
-    <div id="test-env">Doit contenir torch, CLIP, pyiqa et facenet-pytorch.</div>
+    <div id="test-env" data-i18n="run.python_help"></div>
   </div>
-  <div class="bloc">
-    <label class="interrupteur"><input type="checkbox" class="switch" id="diagnostic" checked> Afficher le diagnostic des seuils</label>
+  <div class="block">
+    <label class="toggle"><input type="checkbox" class="switch" id="diagnostic" checked> <span data-i18n="run.diagnostic"></span></label>
   </div>
 </div>
 
 <div id="toast" role="status"></div>
 
-<dialog id="explorateur">
-  <form method="dialog" class="exp">
-    <div class="exp-tete"><h3 id="exp-titre">Choisir un dossier</h3><button value="annuler" class="lien" title="Fermer (Échap)">✕</button></div>
-    <div class="exp-chemin">
-      <button type="button" id="exp-haut" title="Dossier parent">↑</button>
-      <nav id="exp-fil"></nav>
-      <input type="text" id="exp-saisie" spellcheck="false" hidden placeholder="Tapez un chemin puis Entrée">
-      <button type="button" id="exp-editer" title="Taper un chemin">✎</button>
+<dialog id="browser">
+  <form method="dialog" class="br">
+    <div class="br-head"><h3 id="br-title"></h3><button value="cancel" class="link" data-i18n-title="browser.close">✕</button></div>
+    <div class="br-path">
+      <button type="button" id="br-up" data-i18n-title="browser.up">↑</button>
+      <nav id="br-crumbs"></nav>
+      <input type="text" id="br-typed" spellcheck="false" hidden data-i18n-placeholder="browser.type_placeholder">
+      <button type="button" id="br-edit" data-i18n-title="browser.edit">✎</button>
     </div>
-    <div class="exp-corps">
-      <ul id="exp-raccourcis"></ul>
-      <div id="exp-liste" tabindex="-1"></div>
+    <div class="br-body">
+      <ul id="br-shortcuts"></ul>
+      <div id="br-list" tabindex="-1"></div>
     </div>
-    <div class="exp-pied">
-      <div id="exp-info"></div>
-      <div id="exp-nom-bloc"><label for="exp-nom" id="exp-nom-label">Nom</label><input type="text" id="exp-nom" spellcheck="false"></div>
-      <div id="exp-resultat"></div>
-      <div class="ligne">
-        <button type="button" id="exp-nouveau">+ Nouveau dossier</button>
-        <label class="interrupteur" style="font-size:12.5px"><input type="checkbox" class="switch" id="exp-caches"> Éléments cachés</label>
-        <span class="espace"></span>
-        <button value="annuler">Annuler</button>
-        <button type="button" class="primaire" id="exp-choisir">Choisir</button>
+    <div class="br-foot">
+      <div id="br-info"></div>
+      <div id="br-name-row"><label for="br-name" id="br-name-label"></label><input type="text" id="br-name" spellcheck="false"></div>
+      <div id="br-result"></div>
+      <div class="row">
+        <button type="button" id="br-mkdir" data-i18n="browser.new_folder"></button>
+        <label class="toggle" style="font-size:12.5px"><input type="checkbox" class="switch" id="br-hidden"> <span data-i18n="browser.hidden"></span></label>
+        <span class="spacer"></span>
+        <button value="cancel" data-i18n="browser.cancel"></button>
+        <button type="button" class="primary" id="br-choose"></button>
       </div>
     </div>
   </form>
@@ -338,694 +342,763 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 
 <script>
 "use strict";
-const JETON = "__JETON__";
+const TOKEN = "__TOKEN__";
 const $ = (id) => document.getElementById(id);
-const S = { schema: [], profils: [], chemin: "", donnees: {}, herite: false, genere: true, sale: false, confirme: new Set(),
-            total: 0, minuteur: null, majNav: () => {} };
+const S = { schema: [], profiles: [], path: "", data: {}, inherits: false, generated: true, legacy: false, dirty: false,
+            confirmed: new Set(), total: 0, timer: null, updateToc: () => {}, status: { key: "run.ready", vars: {}, cls: "" },
+            locales: {}, lang: "en" };
 
-// ---------------------------------------------------------------- utilitaires
-async function api(chemin, corps) {
-  const opts = { headers: { "X-Jeton": JETON } };
-  if (corps !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(corps); }
-  const r = await fetch(chemin, opts);
-  const j = await r.json().catch(() => ({ erreur: "Réponse invalide du serveur" }));
-  if (!r.ok || j.erreur) throw new Error(j.erreur || r.statusText);
+// ---------------------------------------------------------------- translation
+// t("key", { n: 3 }) picks "key_one" / "key_other" when they exist.
+function t(key, vars = {}) {
+  const ui = (S.locales[S.lang] || {}).ui || {}, en = (S.locales.en || {}).ui || {};
+  let k = key;
+  if (typeof vars.n === "number") {
+    const plural = `${key}_${vars.n === 1 ? "one" : "other"}`;
+    if (ui[plural] !== undefined || en[plural] !== undefined) k = plural;
+  }
+  let text = ui[k] ?? en[k] ?? key;
+  for (const [name, v] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, v);
+  return text;
+}
+const localeGroup = (group, id) => ((S.locales[S.lang] || {})[group] || {})[id] ?? ((S.locales.en || {})[group] || {})[id];
+const fieldText = (path) => localeGroup("fields", path) || {};
+const sectionText = (id) => localeGroup("sections", id) || {};
+const presetName = (id) => localeGroup("presets", id) ?? id;
+const optionName = (id) => localeGroup("options", id) ?? id;
+const labelOf = (path, key) => fieldText(path).label || key;
+
+function applyStaticTexts() {
+  document.documentElement.lang = S.lang;
+  for (const e of document.querySelectorAll("[data-i18n]")) e.textContent = t(e.dataset.i18n);
+  for (const e of document.querySelectorAll("[data-i18n-title]")) e.title = t(e.dataset.i18nTitle);
+  for (const e of document.querySelectorAll("[data-i18n-placeholder]")) e.placeholder = t(e.dataset.i18nPlaceholder);
+  for (const e of document.querySelectorAll("[data-i18n-aria]")) e.setAttribute("aria-label", t(e.dataset.i18nAria));
+  setDirty(S.dirty); showLog(!$("drawer").hidden); renderStatus(); renderProgressTitle();
+  for (const b of $("lang-switch").children) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
+}
+function setLanguage(lang) {
+  if (!S.locales[lang] || lang === S.lang) return;
+  const placeholder = $("log").textContent === t("run.log_placeholder");
+  S.lang = lang; store.write("pc.lang", lang);
+  applyStaticTexts();
+  if (placeholder) $("log").textContent = t("run.log_placeholder");
+  if (S.schema.length && S.path) { const y = scrollY; renderForm(); scrollTo(0, y); }
+}
+
+// ---------------------------------------------------------------- utilities
+async function api(path, body) {
+  const opts = { headers: { "X-Token": TOKEN } };
+  if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({ error: "Invalid server response" }));
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
   return j;
 }
-let toastMinuteur;
-function toast(msg, erreur = false) {
-  const t = $("toast"); t.textContent = msg; t.className = "visible" + (erreur ? " erreur" : "");
-  clearTimeout(toastMinuteur); toastMinuteur = setTimeout(() => t.className = "", erreur ? 6000 : 2500);
+let toastTimer;
+function toast(msg, error = false) {
+  const e = $("toast"); e.textContent = msg; e.className = "visible" + (error ? " error" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => e.className = "", error ? 6000 : 2500);
 }
 const clone = (v) => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
-const el = (tag, attrs = {}, ...enfants) => {
+const el = (tag, attrs = {}, ...children) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of enfants) if (c !== null && c !== undefined && c !== false) e.append(c);
+  for (const c of children) if (c !== null && c !== undefined && c !== false) e.append(c);
   return e;
 };
-const memo = { lire(k) { try { return localStorage.getItem(k); } catch { return null; } },
-               ecrire(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const store = { read(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                write(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const uid = () => "c" + Math.random().toString(36).slice(2, 9);
-const arrondi = (v) => Number(Number(v).toFixed(6));
+const round6 = (v) => Number(Number(v).toFixed(6));
 const action = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message, true); } };
 
-function section(id, creer = true) {
-  let o = S.donnees;
-  for (const p of id.split(".")) { if (typeof o[p] !== "object" || o[p] === null) { if (!creer) return {}; o[p] = {}; } o = o[p]; }
+function table(id, create = true) {
+  let o = S.data;
+  for (const p of id.split(".")) { if (typeof o[p] !== "object" || o[p] === null) { if (!create) return {}; o[p] = {}; } o = o[p]; }
   return o;
 }
-function completer(obj, champs) {
-  for (const ch of champs) {
-    if (ch.type === "tables") {
-      if (!Array.isArray(obj[ch.cle])) obj[ch.cle] = [];
-      obj[ch.cle].forEach((it) => completer(it, ch.champs));
-    } else if (obj[ch.cle] === undefined && !ch.optionnel) obj[ch.cle] = clone(ch.defaut);
-    if (ch.type === "list" && typeof obj[ch.cle] === "string") obj[ch.cle] = [obj[ch.cle]];
+function fillDefaults(obj, fields) {
+  for (const fd of fields) {
+    if (fd.type === "tables") {
+      if (!Array.isArray(obj[fd.key])) obj[fd.key] = [];
+      obj[fd.key].forEach((it) => fillDefaults(it, fd.fields));
+    } else if (obj[fd.key] === undefined && !fd.optional) obj[fd.key] = clone(fd.default);
+    if (fd.type === "list" && typeof obj[fd.key] === "string") obj[fd.key] = [obj[fd.key]];
   }
 }
-function marquerSale(v = true) {
-  S.sale = v; $("sale").hidden = !v;
-  $("btn-enregistrer").classList.toggle("primaire", v);
-  $("btn-lancer").textContent = v ? "▶ Enregistrer et lancer" : "▶ Lancer";
+function setDirty(v = true) {
+  S.dirty = v; $("unsaved").hidden = !v;
+  $("btn-save").classList.toggle("primary", v);
+  $("btn-run").textContent = t(v ? "run.save_and_start" : "run.start");
 }
 
-// ---------------------------------------------------------------- réglages
-function valide(ch, v) {
-  if (ch.type === "int") return Number.isInteger(v);
-  if (ch.type === "float") return (ch.optionnel && (v === null || v === undefined)) || Number.isFinite(v);
-  if (ch.cle === "nom") return typeof v === "string" && v.trim() !== "";
-  if (ch.type === "list" && ch.cle === "description") return Array.isArray(v) && v.length > 0;
+// ---------------------------------------------------------------- settings
+function isValid(fd, v) {
+  if (fd.type === "int") return Number.isInteger(v);
+  if (fd.type === "float") return (fd.optional && (v === null || v === undefined)) || Number.isFinite(v);
+  if (fd.key === "name") return typeof v === "string" && v.trim() !== "";
+  if (fd.type === "list" && fd.key === "description") return Array.isArray(v) && v.length > 0;
   return true;
 }
-const formatValeur = (ch, v) => ch.pourcent ? `${Math.round(v * 100)} %` : ch.unite ? `${v} ${ch.unite}` : String(v);
-const majuscule = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const formatValue = (fd, v) => fd.percent ? `${Math.round(v * 100)} %` : fd.unit ? `${v} ${fd.unit}` : String(v);
+const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Contrôle segmenté : options [{ valeur, nom, sous }] ; renvoie [noeud, fonction d'activation].
-function segments(options, choisir, etiquette) {
-  const boutons = options.map((o) => el("button", { type: "button", "aria-pressed": "false", title: o.titre,
-    onclick: () => choisir(o.valeur) }, o.nom, o.sous ? el("small", {}, o.sous) : null));
-  const noeud = el("div", { class: "segments", role: "group", "aria-label": etiquette }, ...boutons);
-  const activer = (pred) => options.forEach((o, i) => boutons[i].setAttribute("aria-pressed", String(!!pred(o.valeur))));
-  return [noeud, activer];
+// Segmented control: options [{ value, name, sub, title }]; returns [node, activate(predicate)].
+function segments(options, choose, label) {
+  const buttons = options.map((o) => el("button", { type: "button", "aria-pressed": "false", title: o.title,
+    onclick: () => choose(o.value) }, o.name, o.sub ? el("small", {}, o.sub) : null));
+  const node = el("div", { class: "segments", role: "group", "aria-label": label }, ...buttons);
+  const activate = (pred) => options.forEach((o, i) => buttons[i].setAttribute("aria-pressed", String(!!pred(o.value))));
+  return [node, activate];
 }
 
-// Construit un réglage (une ligne du formulaire). Le noeud renvoyé expose .fixer(v).
-function champ(ch, obj, apres) {
+// Builds one setting (one row of the form). `path` is the locale key ("<section>.<key>").
+// The returned node exposes .set(v).
+function field(fd, obj, path, after) {
   const id = uid();
-  const aide = ch.aide ? el("div", { class: "aide" }, ch.aide) : null;
-  const titre = el("label", { class: "titre", for: id }, ch.label);
-  const changer = (v, input) => {
-    obj[ch.cle] = v; marquerSale();
-    if (input) input.classList.toggle("err", !valide(ch, v));
-    if (apres) apres(ch.cle);
+  const txt = fieldText(path);
+  const label = txt.label || fd.key;
+  const help = txt.help ? el("div", { class: "help" }, txt.help) : null;
+  const title = el("label", { class: "label", for: id }, label);
+  const change = (v, input) => {
+    obj[fd.key] = v; setDirty();
+    if (input) input.classList.toggle("err", !isValid(fd, v));
+    if (after) after(fd.key);
   };
-  let noeud;
+  let node;
 
-  if (ch.type === "bool") {
+  if (fd.type === "bool") {
     const cb = el("input", { type: "checkbox", class: "switch", id });
-    cb.checked = !!obj[ch.cle];
-    cb.addEventListener("change", () => changer(cb.checked));
-    noeud = el("div", { class: "reglage bool" }, titre, el("div", { class: "valeur-bloc" }, cb), aide);
-    noeud.fixer = (v) => { cb.checked = !!v; changer(!!v); };
-    return noeud;
+    cb.checked = !!obj[fd.key];
+    cb.addEventListener("change", () => change(cb.checked));
+    node = el("div", { class: "setting bool" }, title, el("div", { class: "value-box" }, cb), help);
+    node.set = (v) => { cb.checked = !!v; change(!!v); };
+    return node;
   }
 
-  if (ch.type === "int" || ch.type === "float") {
-    const input = el("input", { type: "number", id, step: ch.type === "int" ? 1 : (ch.step ?? "any"), min: ch.min, max: ch.max,
-                                placeholder: ch.optionnel ? "global" : undefined });
-    input.value = obj[ch.cle] ?? "";
-    const unite = ch.unite || ch.pourcent ? el("span", { class: "unite" }) : null;
-    const reperes = ch.reperes || [];
-    let perso = false, range = null, piste = null, activer = null, segNoeud = null;
-    const [mn, mx] = ch.curseur || [0, 1];
+  if (fd.type === "int" || fd.type === "float") {
+    const input = el("input", { type: "number", id, step: fd.type === "int" ? 1 : (fd.step ?? "any"), min: fd.min, max: fd.max,
+                                placeholder: fd.optional ? "global" : undefined });
+    input.value = obj[fd.key] ?? "";
+    const unit = fd.unit || fd.percent ? el("span", { class: "unit" }) : null;
+    const presets = fd.presets || [];
+    let custom = false, range = null, track = null, activate = null, segNode = null;
+    const [mn, mx] = fd.slider || [0, 1];
     const pct = (v) => (Math.min(mx, Math.max(mn, v)) - mn) / (mx - mn) * 100;
-    const PERSO = {};
-    const maj = (v, depuisCurseur) => {
+    const CUSTOM = {};
+    const refresh = (v, fromSlider) => {
       const ok = Number.isFinite(v);
-      const preset = ok ? reperes.find(([r]) => Math.abs(r - v) < 1e-9) : null;
-      if (!preset) perso = true;
-      if (activer) activer((o) => o === PERSO ? perso : (!perso && preset && o === preset[0]));
+      const preset = ok ? presets.find(([p]) => Math.abs(p - v) < 1e-9) : null;
+      if (!preset) custom = true;
+      if (activate) activate((o) => o === CUSTOM ? custom : (!custom && preset && o === preset[0]));
       if (range) {
-        if (ok && !depuisCurseur) range.value = Math.min(mx, Math.max(mn, v));
+        if (ok && !fromSlider) range.value = Math.min(mx, Math.max(mn, v));
         range.style.setProperty("--pct", (ok ? pct(v) : 0) + "%");
-        piste.classList.toggle("hors-plage", ok && (v < mn || v > mx));
-        piste.hidden = reperes.length > 0 && !perso;
+        track.classList.toggle("out-of-range", ok && (v < mn || v > mx));
+        track.hidden = presets.length > 0 && !custom;
       }
-      if (unite) unite.textContent = ch.pourcent ? (ok ? `${Math.round(v * 100)} %` : "") : ch.unite;
+      if (unit) unit.textContent = fd.percent ? (ok ? `${Math.round(v * 100)} %` : "") : fd.unit;
     };
-    const fixer = (v, depuisCurseur = false) => { input.value = v; changer(v, input); maj(v, depuisCurseur); };
-    if (reperes.length) {
-      const opts = reperes.map(([v, nom]) => ({ valeur: v, nom: majuscule(nom), sous: formatValeur(ch, v) }));
-      opts.push({ valeur: PERSO, nom: "Personnalisé", titre: "Régler finement avec un curseur" });
-      [segNoeud, activer] = segments(opts, (v) => {
-        if (v === PERSO) { perso = true; maj(obj[ch.cle], false); (range || input).focus(); }
-        else { perso = false; fixer(v); }
-      }, ch.label);
+    const setValue = (v, fromSlider = false) => { input.value = v; change(v, input); refresh(v, fromSlider); };
+    if (presets.length) {
+      const opts = presets.map(([v, name]) => ({ value: v, name: capitalize(presetName(name)), sub: formatValue(fd, v) }));
+      opts.push({ value: CUSTOM, name: t("preset.custom"), title: t("preset.custom_title") });
+      [segNode, activate] = segments(opts, (v) => {
+        if (v === CUSTOM) { custom = true; refresh(obj[fd.key], false); (range || input).focus(); }
+        else { custom = false; setValue(v); }
+      }, label);
     }
-    if (ch.curseur) {
-      range = el("input", { type: "range", min: mn, max: mx, step: ch.type === "int" ? 1 : (ch.step ?? "any"), "aria-label": ch.label });
-      piste = el("div", { class: "piste" }, range);
-      for (const [v] of reperes) if (v >= mn && v <= mx) {
+    if (fd.slider) {
+      range = el("input", { type: "range", min: mn, max: mx, step: fd.type === "int" ? 1 : (fd.step ?? "any"), "aria-label": label });
+      track = el("div", { class: "track" }, range);
+      for (const [v] of presets) if (v >= mn && v <= mx) {
         const p = pct(v);
-        piste.append(el("span", { class: "graduation", style: `left: calc(${p}% + ${9 - p * 0.18}px)` }));
+        track.append(el("span", { class: "tick", style: `left: calc(${p}% + ${9 - p * 0.18}px)` }));
       }
-      range.addEventListener("input", () => fixer(ch.type === "int" ? Math.round(Number(range.value)) : arrondi(range.value), true));
+      range.addEventListener("input", () => setValue(fd.type === "int" ? Math.round(Number(range.value)) : round6(range.value), true));
     }
     input.addEventListener("input", () => {
-      const t = input.value.trim();
-      changer(t === "" ? (ch.optionnel ? null : NaN) : Number(t), input);
-      maj(obj[ch.cle], false);
+      const s = input.value.trim();
+      change(s === "" ? (fd.optional ? null : NaN) : Number(s), input);
+      refresh(obj[fd.key], false);
     });
-    if (!valide(ch, obj[ch.cle])) input.classList.add("err");
-    const ctrl = segNoeud || piste ? el("div", { class: "ctrl" }, segNoeud, piste) : null;
-    noeud = el("div", { class: "reglage" }, titre, el("div", { class: "valeur-bloc" }, input, unite), ctrl, aide);
-    noeud.fixer = (v) => { perso = false; fixer(v); };
-    maj(obj[ch.cle], false);
-    return noeud;
+    if (!isValid(fd, obj[fd.key])) input.classList.add("err");
+    const ctrl = segNode || track ? el("div", { class: "ctrl" }, segNode, track) : null;
+    node = el("div", { class: "setting" }, title, el("div", { class: "value-box" }, input, unit), ctrl, help);
+    node.set = (v) => { custom = false; setValue(v); };
+    refresh(obj[fd.key], false);
+    return node;
   }
 
-  if (ch.type === "choice" && ch.options.length <= 3) {
-    const [segNoeud, activer] = segments(ch.options.map(([v, l]) => ({ valeur: v, nom: l })),
-      (v) => { changer(v); activer((o) => o === v); }, ch.label);
-    activer((o) => o === obj[ch.cle]);
-    noeud = el("div", { class: "reglage" }, el("div", { class: "titre" }, ch.label), el("div", { class: "ctrl" }, segNoeud), aide);
-    noeud.fixer = (v) => { changer(v); activer((o) => o === v); };
-    return noeud;
+  if (fd.type === "choice" && fd.options.length <= 3) {
+    const [segNode, activate] = segments(fd.options.map((v) => ({ value: v, name: optionName(v) })),
+      (v) => { change(v); activate((o) => o === v); }, label);
+    activate((o) => o === obj[fd.key]);
+    node = el("div", { class: "setting" }, el("div", { class: "label" }, label), el("div", { class: "ctrl" }, segNode), help);
+    node.set = (v) => { change(v); activate((o) => o === v); };
+    return node;
   }
 
   let input, ctrl;
-  if (ch.type === "choice") {
+  if (fd.type === "choice") {
     input = el("select", { id });
-    const opts = [...ch.options]; if (!opts.some(o => o[0] === obj[ch.cle])) opts.push([obj[ch.cle], obj[ch.cle]]);
-    for (const [v, l] of opts) input.append(el("option", { value: v }, l));
-    input.value = obj[ch.cle];
-    input.addEventListener("change", () => changer(input.value));
-  } else if (ch.type === "list") {
-    const vals = obj[ch.cle] || [];
+    const opts = [...fd.options]; if (!opts.includes(obj[fd.key])) opts.push(obj[fd.key]);
+    for (const v of opts) input.append(el("option", { value: v }, optionName(v)));
+    input.value = obj[fd.key];
+    input.addEventListener("change", () => change(input.value));
+  } else if (fd.type === "list") {
+    const vals = obj[fd.key] || [];
     input = el("textarea", { id, rows: Math.min(8, Math.max(2, vals.length + 1)), spellcheck: "false" });
     input.value = vals.join("\n");
-    input.addEventListener("input", () => changer(input.value.split("\n").map(s => s.trim()).filter(Boolean), input));
-  } else if (ch.type === "path") {
+    input.addEventListener("input", () => change(input.value.split("\n").map(s => s.trim()).filter(Boolean), input));
+  } else if (fd.type === "path") {
     input = el("input", { type: "text", id, spellcheck: "false" });
-    input.value = obj[ch.cle] ?? "";
-    const etat = el("div", { class: "etat-chemin" });
-    let minuteur;
-    const verifier = () => { clearTimeout(minuteur); minuteur = setTimeout(() => etatChemin(ch, input.value, etat), 350); };
-    input.addEventListener("input", () => { changer(input.value, input); verifier(); });
-    const btn = el("button", { type: "button", onclick: async () => {
-      const v = await explorer({ valeur: input.value, mode: ch.mode || "dossier", ext: ch.ext, profil: S.chemin, titre: ch.label });
-      if (v !== null) { input.value = v; changer(v, input); verifier(); }
-    } }, "📁 Parcourir…");
-    ctrl = el("div", { class: "ctrl" }, el("div", { class: "chemin" }, input, btn), etat);
-    etatChemin(ch, input.value, etat);
+    input.value = obj[fd.key] ?? "";
+    const status = el("div", { class: "path-status" });
+    let timer;
+    const check = () => { clearTimeout(timer); timer = setTimeout(() => pathStatus(fd, input.value, status), 350); };
+    input.addEventListener("input", () => { change(input.value, input); check(); });
+    const btn = el("button", { type: "button", title: t("path.browse_title"), onclick: async () => {
+      const v = await openBrowser({ value: input.value, mode: fd.mode || "folder", ext: fd.ext, profile: S.path, title: label });
+      if (v !== null) { input.value = v; change(v, input); check(); }
+    } }, t("path.browse"));
+    ctrl = el("div", { class: "ctrl" }, el("div", { class: "path-row" }, input, btn), status);
+    pathStatus(fd, input.value, status);
   } else {
     input = el("input", { type: "text", id, spellcheck: "false" });
-    input.value = obj[ch.cle] ?? "";
-    input.addEventListener("input", () => changer(input.value, input));
+    input.value = obj[fd.key] ?? "";
+    input.addEventListener("input", () => change(input.value, input));
   }
-  if (!valide(ch, obj[ch.cle])) input.classList.add("err");
-  noeud = el("div", { class: "reglage" }, titre, ctrl || el("div", { class: "ctrl" }, input), aide);
-  noeud.fixer = (v) => { input.value = v; changer(v, input); };
-  return noeud;
+  if (!isValid(fd, obj[fd.key])) input.classList.add("err");
+  node = el("div", { class: "setting" }, title, ctrl || el("div", { class: "ctrl" }, input), help);
+  node.set = (v) => { input.value = v; change(v, input); };
+  return node;
 }
 
-// Ligne d'état sous un chemin : dossier trouvé (et nombre de photos), à créer, introuvable…
-async function etatChemin(ch, valeur, cible) {
-  if (!S.chemin) return;
+// Status line under a path: folder found (and photo count), to be created, not found…
+async function pathStatus(fd, value, target) {
+  if (!S.path) return;
   let r;
-  try { r = await api("/api/etat_chemin?" + new URLSearchParams({ chemin: valeur, profil: S.chemin })); }
-  catch { cible.textContent = ""; return; }
-  const nb = (n) => `${n.toLocaleString("fr-FR")}${r.complet ? "" : "+"} photo${n > 1 ? "s" : ""}`;
-  let texte, cls = "";
-  const mode = ch.mode || "dossier";
-  if (mode === "dossier") {
-    if (!r.existe) [texte, cls] = ["⚠ Dossier introuvable", "attention"];
-    else if (!r.dossier) [texte, cls] = ["⚠ Ce chemin est un fichier, pas un dossier", "attention"];
-    else if (!r.photos) [texte, cls] = ["⚠ Aucune photo trouvée dans ce dossier", "attention"];
-    else [texte, cls] = [`✓ ${nb(r.photos)} trouvée${r.photos > 1 ? "s" : ""} (sous-dossiers inclus)`, "ok"];
-  } else if (mode === "nouveau") {
-    texte = r.existe ? "Dossier existant : il sera vidé puis rempli à chaque exécution." : "Sera créé à la première exécution.";
+  try { r = await api("/api/path_info?" + new URLSearchParams({ path: value, profile: S.path })); }
+  catch { target.textContent = ""; return; }
+  const n = r.photos ?? 0;
+  let text, cls = "";
+  const mode = fd.mode || "folder";
+  if (mode === "folder") {
+    if (!r.exists) [text, cls] = [t("path.not_found"), "warn"];
+    else if (!r.is_dir) [text, cls] = [t("path.is_file"), "warn"];
+    else if (!n) [text, cls] = [t("path.no_photos"), "warn"];
+    else {
+      const count = `${n.toLocaleString(S.lang)}${r.complete ? "" : "+"}`;
+      [text, cls] = [t(`path.photos_found_${n === 1 ? "one" : "other"}`, { n: count }), "ok"];
+    }
+  } else if (mode === "new") {
+    text = t(r.exists ? "path.output_exists" : "path.will_be_created");
   } else {
-    texte = r.existe ? "✓ Fichier existant : les calculs déjà faits seront réutilisés." : "Sera créé à la première exécution.";
-    cls = r.existe ? "ok" : "";
+    text = t(r.exists ? "path.cache_exists" : "path.will_be_created");
+    cls = r.exists ? "ok" : "";
   }
-  cible.textContent = texte; cible.className = "etat-chemin " + cls;
+  target.textContent = text; target.className = "path-status " + cls;
 }
 
-// Groupe des 4 poids du score : barre de répartition + curseurs compacts + normalisation.
-function groupePoids(champs, obj, noeuds) {
-  const barre = el("div", { class: "barre-poids", title: "Part de chaque critère dans le score" });
-  const somme = el("span");
-  const bouton = el("button", { type: "button", onclick: () => {
-    const vals = champs.map(c => Math.max(0, Number(obj[c.cle]) || 0));
+// The 4 score weights: breakdown bar + compact sliders + normalisation.
+function weightsGroup(sec, fields, obj, nodes) {
+  const bar = el("div", { class: "weights-bar", title: t("weights.bar_title") });
+  const sum = el("span");
+  const normalize = el("button", { type: "button", onclick: () => {
+    const vals = fields.map(fd => Math.max(0, Number(obj[fd.key]) || 0));
     const total = vals.reduce((a, b) => a + b, 0);
     if (!total) return;
-    const n = vals.map(v => arrondi((v / total).toFixed(2)));
+    const n = vals.map(v => round6((v / total).toFixed(2)));
     const iMax = n.indexOf(Math.max(...n));
-    n[iMax] = arrondi((1 - n.reduce((a, v, i) => i === iMax ? a : a + v, 0)).toFixed(2));
-    champs.forEach((c, i) => noeuds[c.cle].fixer(n[i]));
-  } }, "Ramener la somme à 1");
-  const lignes = champs.map((c, i) => {
-    const n = champ({ ...c, label: c.label.replace(/^Poids /, "") }, obj, () => maj());
-    n.querySelector(".titre").prepend(el("span", { class: "puce coul" + i }));
-    noeuds[c.cle] = n;
+    n[iMax] = round6((1 - n.reduce((a, v, i) => i === iMax ? a : a + v, 0)).toFixed(2));
+    fields.forEach((fd, i) => nodes[fd.key].set(n[i]));
+  } }, t("weights.normalize"));
+  const shortLabel = (fd) => fieldText(`${sec.id}.${fd.key}`).short || labelOf(`${sec.id}.${fd.key}`, fd.key);
+  const rows = fields.map((fd, i) => {
+    const n = field(fd, obj, `${sec.id}.${fd.key}`, () => refresh());
+    const lbl = n.querySelector(".label");
+    lbl.textContent = shortLabel(fd);
+    lbl.prepend(el("span", { class: "swatch c" + i }));
+    nodes[fd.key] = n;
     return n;
   });
-  const maj = () => {
-    const vals = champs.map(c => Math.max(0, Number(obj[c.cle]) || 0));
+  const refresh = () => {
+    const vals = fields.map(fd => Math.max(0, Number(obj[fd.key]) || 0));
     const total = vals.reduce((a, b) => a + b, 0);
-    barre.replaceChildren(...champs.map((c, i) => el("div", { class: "coul" + i, style: `flex-grow:${vals[i]}`,
-      title: `${c.label} : ${vals[i]}` }, total && vals[i] / total >= 0.08 ? `${Math.round(vals[i] / total * 100)} %` : "")));
-    const alerte = Math.abs(total - 1) > 0.005;
-    somme.textContent = `Somme : ${total.toFixed(2)}` + (alerte ? " — 1.00 recommandé" : " ✓");
-    somme.className = alerte ? "alerte" : "";
-    bouton.hidden = !alerte || !total;
+    bar.replaceChildren(...fields.map((fd, i) => el("div", { class: "c" + i, style: `flex-grow:${vals[i]}`,
+      title: `${shortLabel(fd)}: ${vals[i]}` }, total && vals[i] / total >= 0.08 ? `${Math.round(vals[i] / total * 100)} %` : "")));
+    const off = Math.abs(total - 1) > 0.005;
+    sum.textContent = t("weights.sum", { sum: total.toFixed(2) }) + (off ? " " + t("weights.recommended") : " ✓");
+    sum.className = off ? "warn" : "";
+    normalize.hidden = !off || !total;
   };
-  maj();
-  return el("div", { class: "groupe-poids" },
-    el("div", { class: "titre" }, "Répartition du score"),
-    el("div", { class: "aide" }, "Part de chaque critère dans la note d'une photo. Sans visage, les poids visage sont reportés sur les autres."),
-    barre, ...lignes, el("div", { class: "pied-poids" }, somme, bouton));
+  refresh();
+  return el("div", { class: "weights" },
+    el("div", { class: "label" }, t("weights.title")),
+    el("div", { class: "help" }, t("weights.help")),
+    bar, ...rows, el("div", { class: "weights-foot" }, sum, normalize));
 }
 
-// Liste de personnes / d'éléments : une ligne de résumé par entrée, un seul éditeur ouvert à la fois.
-function blocTables(ch, obj, rafraichir) {
-  const conteneur = el("div", { class: "tables" });
-  let ouvert = -1;
-  const resume = (item) => {
+// List of people / elements: one summary row per entry, a single editor open at a time.
+function tablesBlock(fd, obj, prefix, refreshSection) {
+  const box = el("div", { class: "tables" });
+  let open = -1;
+  const summary = (item) => {
     const badges = [];
-    const bonus = `bonus ${item.bonus >= 0 ? "+" : ""}${item.bonus ?? 0}`;
-    if (item.obligatoire) badges.push(el("span", { class: "badge fort" }, "obligatoire"));
-    if (!item.obligatoire || item.bonus) badges.push(el("span", { class: "badge" }, bonus));
-    if (item.seuil !== undefined && item.seuil !== null && item.seuil !== "") badges.push(el("span", { class: "badge" }, `seuil ${item.seuil}`));
-    const detail = item.dossier_modeles ?? (Array.isArray(item.description) ? item.description.join(" · ") : "");
-    return [el("span", { class: "chevron" }, "▸"), el("span", { class: "nom" }, item.nom || "(sans nom)"), ...badges,
+    if (item.required) badges.push(el("span", { class: "badge strong" }, t("tables.required")));
+    if (!item.required || item.bonus)
+      badges.push(el("span", { class: "badge" }, t("tables.bonus", { value: `${item.bonus >= 0 ? "+" : ""}${item.bonus ?? 0}` })));
+    if (item.threshold !== undefined && item.threshold !== null && item.threshold !== "")
+      badges.push(el("span", { class: "badge" }, t("tables.threshold", { value: item.threshold })));
+    const detail = item.reference_dir ?? (Array.isArray(item.description) ? item.description.join(" · ") : "");
+    return [el("span", { class: "chevron" }, "▸"), el("span", { class: "name" }, item.name || t("tables.no_name")), ...badges,
             el("span", { class: "detail" }, detail)];
   };
-  const dessiner = () => {
-    const liste = obj[ch.cle];
-    const ajouter = el("button", { type: "button", onclick: () => {
-      const nv = {}; completer(nv, ch.champs);
-      const existants = new Set(liste.map(x => x.nom));
-      let n = 1; while (existants.has(`${nv.nom}${n}`)) n++; nv.nom = `${nv.nom}${n}`;
-      liste.push(nv); ouvert = liste.length - 1; marquerSale(); dessiner(); rafraichir();
-    } }, `+ Ajouter`);
-    conteneur.replaceChildren(el("div", { class: "tables-tete" },
-      el("span", { class: "titre" }, `${ch.label} (${liste.length})`), ajouter));
-    if (!liste.length) conteneur.append(el("div", { class: "vide" }, `Aucun(e) ${ch.nom_element} pour l'instant.`));
-    liste.forEach((item, i) => {
-      const est = i === ouvert;
-      const btnResume = el("button", { type: "button", class: "item-resume", "aria-expanded": String(est),
-        onclick: () => { ouvert = est ? -1 : i; dessiner(); } }, ...resume(item));
-      const supprimer = el("button", { type: "button", class: "lien danger", title: "Supprimer", onclick: () => {
-        if (!confirm(`Supprimer « ${item.nom} » ?`)) return;
-        liste.splice(i, 1); if (ouvert >= i) ouvert = ouvert === i ? -1 : ouvert - 1;
-        marquerSale(); dessiner(); rafraichir();
-      } }, "Supprimer");
-      const bloc = el("div", { class: "item" + (est ? " ouvert" : "") }, el("div", { class: "item-ligne" }, btnResume, supprimer));
-      if (est) {
-        const editeur = el("div", { class: "item-editeur" });
-        for (const sc of ch.champs) editeur.append(champ(sc, item, () => { btnResume.replaceChildren(...resume(item)); rafraichir(); }));
-        bloc.append(editeur);
+  const draw = () => {
+    const list = obj[fd.key];
+    const add = el("button", { type: "button", onclick: () => {
+      const item = {}; fillDefaults(item, fd.fields);
+      const existing = new Set(list.map(x => x.name));
+      let n = 1; while (existing.has(`${item.name}${n}`)) n++; item.name = `${item.name}${n}`;
+      list.push(item); open = list.length - 1; setDirty(); draw(); refreshSection();
+    } }, t("tables.add"));
+    box.replaceChildren(el("div", { class: "tables-head" },
+      el("span", { class: "label" }, `${labelOf(prefix, fd.key)} (${list.length})`), add));
+    if (!list.length) box.append(el("div", { class: "empty" }, t(`tables.empty_${fd.item}`)));
+    list.forEach((item, i) => {
+      const isOpen = i === open;
+      const btnSummary = el("button", { type: "button", class: "item-summary", "aria-expanded": String(isOpen),
+        onclick: () => { open = isOpen ? -1 : i; draw(); } }, ...summary(item));
+      const remove = el("button", { type: "button", class: "link danger", onclick: () => {
+        if (!confirm(t("tables.confirm_delete", { name: item.name }))) return;
+        list.splice(i, 1); if (open >= i) open = open === i ? -1 : open - 1;
+        setDirty(); draw(); refreshSection();
+      } }, t("tables.delete"));
+      const block = el("div", { class: "item" + (isOpen ? " open" : "") }, el("div", { class: "item-row" }, btnSummary, remove));
+      if (isOpen) {
+        const editor = el("div", { class: "item-editor" });
+        for (const sub of fd.fields)
+          editor.append(field(sub, item, `${prefix}.${sub.key}`, () => { btnSummary.replaceChildren(...summary(item)); refreshSection(); }));
+        block.append(editor);
       }
-      conteneur.append(bloc);
+      box.append(block);
     });
   };
-  dessiner();
-  return conteneur;
+  draw();
+  return box;
 }
 
-const OFF = {
-  reconnaissance_visages: "Reconnaissance désactivée : les poids liés aux visages sont redistribués sur l'esthétique et l'ambiance.",
-  detection_elements: "Détection désactivée. Activez-la pour filtrer ou favoriser des scènes (mer, montagne…) décrites en texte.",
-};
-
-function rendreSection(sec) {
-  const obj = section(sec.id);
-  const corps = el("div", { class: "sec-corps" });
-  const off = sec.interrupteur ? el("div", { class: "sec-off" }, OFF[sec.id] || "Désactivé.") : null;
-  let interrupteur = null;
-  const rafraichir = () => {
-    if (sec.interrupteur) {
-      const on = !!obj[sec.interrupteur];
-      corps.hidden = !on; off.hidden = on;
+function renderSection(sec) {
+  const obj = table(sec.id);
+  const texts = sectionText(sec.id);
+  const body = el("div", { class: "sec-body" });
+  const off = sec.toggle ? el("div", { class: "sec-off" }, texts.off || t("nav.off")) : null;
+  let toggle = null;
+  const refresh = () => {
+    if (sec.toggle) {
+      const on = !!obj[sec.toggle];
+      body.hidden = !on; off.hidden = on;
     }
-    S.majNav();
+    S.updateToc();
   };
-  if (sec.interrupteur) {
-    const chI = sec.champs.find(c => c.cle === sec.interrupteur);
-    const cb = el("input", { type: "checkbox", class: "switch", "aria-label": `${chI.label} : ${sec.titre}` });
-    cb.checked = !!obj[sec.interrupteur];
-    cb.addEventListener("change", () => { obj[sec.interrupteur] = cb.checked; marquerSale(); rafraichir(); });
-    interrupteur = el("label", { class: "interrupteur" }, el("span", { style: "color:var(--muted);font-size:13px" }, "Activer"), cb);
+  if (sec.toggle) {
+    const cb = el("input", { type: "checkbox", class: "switch", "aria-label": `${t("form.enable")}: ${texts.title}` });
+    cb.checked = !!obj[sec.toggle];
+    cb.addEventListener("change", () => { obj[sec.toggle] = cb.checked; setDirty(); refresh(); });
+    toggle = el("label", { class: "toggle" }, el("span", { style: "color:var(--muted);font-size:13px" }, t("form.enable")), cb);
   }
-  const noeuds = {};
-  const avances = [];
-  let poidsFait = false;
-  for (const ch of sec.champs) {
-    if (ch.cle === sec.interrupteur) continue;
-    if (ch.poids) {
-      if (!poidsFait) { corps.append(groupePoids(sec.champs.filter(c => c.poids), obj, noeuds)); poidsFait = true; }
+  const nodes = {};
+  const advanced = [];
+  let weightsDone = false;
+  for (const fd of sec.fields) {
+    if (fd.key === sec.toggle) continue;
+    if (fd.weight) {
+      if (!weightsDone) { body.append(weightsGroup(sec, sec.fields.filter(x => x.weight), obj, nodes)); weightsDone = true; }
       continue;
     }
-    const n = ch.type === "tables" ? blocTables(ch, obj, rafraichir) : champ(ch, obj, rafraichir);
-    noeuds[ch.cle] = n;
-    if (ch.avance) avances.push(n); else corps.append(n);
+    const path = `${sec.id}.${fd.key}`;
+    const n = fd.type === "tables" ? tablesBlock(fd, obj, path, refresh) : field(fd, obj, path, refresh);
+    nodes[fd.key] = n;
+    if (fd.advanced) advanced.push(n); else body.append(n);
   }
-  if (avances.length) corps.append(el("details", { class: "sous-avance" }, el("summary", {}, "Réglages avancés"), ...avances));
-  const tete = el("div", { class: "sec-tete" }, el("h2", {}, sec.titre), interrupteur);
-  const note = sec.aide ? el("p", { class: "sec-note" }, sec.aide) : null;
-  let racine;
-  if (sec.avance) {
-    racine = el("details", { class: "sec", id: "sec-" + sec.id }, el("summary", {}, tete), note, corps);
-  } else {
-    racine = el("section", { class: "sec", id: "sec-" + sec.id, "aria-label": sec.titre }, tete, note, off, corps);
-  }
-  rafraichir();
-  return racine;
+  if (advanced.length) body.append(el("details", { class: "sub-advanced" }, el("summary", {}, t("form.advanced_in_section")), ...advanced));
+  const head = el("div", { class: "sec-head" }, el("h2", {}, texts.title || sec.id), toggle);
+  const note = texts.help ? el("p", { class: "sec-note" }, texts.help) : null;
+  const root = sec.advanced
+    ? el("details", { class: "sec", id: "sec-" + sec.id }, el("summary", {}, head), note, body)
+    : el("section", { class: "sec", id: "sec-" + sec.id, "aria-label": texts.title }, head, note, off, body);
+  refresh();
+  return root;
 }
 
-// ---------------------------------------------------------------- sommaire
-function dessinerSommaire() {
-  const nav = $("sommaire");
-  const liens = [];
+// ---------------------------------------------------------------- table of contents
+function renderToc() {
+  const nav = $("toc");
+  const links = [];
   const ul = el("ul");
-  let avance = false;
+  let advanced = false;
   for (const sec of S.schema) {
-    if (sec.avance && !avance) { ul.append(el("li", { class: "groupe" }, "Avancé")); avance = true; }
-    const point = sec.interrupteur ? el("span", { class: "point" }) : null;
+    if (sec.advanced && !advanced) { ul.append(el("li", { class: "group" }, t("nav.advanced"))); advanced = true; }
+    const dot = sec.toggle ? el("span", { class: "dot" }) : null;
+    const texts = sectionText(sec.id);
     const a = el("a", { href: "#sec-" + sec.id, onclick: (e) => {
       e.preventDefault();
-      const cible = $("sec-" + sec.id);
-      if (cible.tagName === "DETAILS") cible.open = true;
-      cible.scrollIntoView({ behavior: "smooth", block: "start" });
+      const target = $("sec-" + sec.id);
+      if (target.tagName === "DETAILS") target.open = true;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
       history.replaceState(null, "", "#sec-" + sec.id);
-    } }, sec.titre.replace(/ \(.*\)$/, "").replace(" et de scènes", ""), point);
-    liens.push({ a, sec, point });
+    } }, texts.nav || texts.title || sec.id, dot);
+    links.push({ a, sec, dot });
     ul.append(el("li", {}, a));
   }
   nav.replaceChildren(ul);
-  S.majNav = () => {
-    for (const { sec, point } of liens) if (point) {
-      const on = !!section(sec.id, false)[sec.interrupteur];
-      point.classList.toggle("on", on); point.title = on ? "Activé" : "Désactivé";
+  S.updateToc = () => {
+    for (const { sec, dot } of links) if (dot) {
+      const on = !!table(sec.id, false)[sec.toggle];
+      dot.classList.toggle("on", on); dot.title = t(on ? "nav.on" : "nav.off");
     }
   };
-  S.majNav();
-  majSectionActive();
+  S.updateToc();
+  updateActiveSection();
 }
-function majSectionActive() {
-  const seuil = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 10;
-  let actif = null;
+function updateActiveSection() {
+  const threshold = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 10;
+  let active = null;
   for (const sec of S.schema) {
     const n = $("sec-" + sec.id);
-    if (n && n.getBoundingClientRect().top <= seuil) actif = sec.id;
+    if (n && n.getBoundingClientRect().top <= threshold) active = sec.id;
   }
-  if (!actif && S.schema.length) actif = S.schema[0].id;
+  if (!active && S.schema.length) active = S.schema[0].id;
   if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) {
-    // tout en bas : la dernière section visible l'emporte
-    const visibles = S.schema.filter(s => { const n = $("sec-" + s.id); return n && n.getBoundingClientRect().top < window.innerHeight; });
-    if (visibles.length) actif = visibles[visibles.length - 1].id;
+    // at the very bottom: the last visible section wins
+    const visible = S.schema.filter(s => { const n = $("sec-" + s.id); return n && n.getBoundingClientRect().top < window.innerHeight; });
+    if (visible.length) active = visible[visible.length - 1].id;
   }
-  for (const a of $("sommaire").querySelectorAll("a")) {
-    const on = a.getAttribute("href") === "#sec-" + actif;
-    a.classList.toggle("actif", on);
+  for (const a of $("toc").querySelectorAll("a")) {
+    const on = a.getAttribute("href") === "#sec-" + active;
+    a.classList.toggle("active", on);
     if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
   }
 }
-let rafScroll = 0;
-window.addEventListener("scroll", () => { cancelAnimationFrame(rafScroll); rafScroll = requestAnimationFrame(majSectionActive); }, { passive: true });
+let scrollFrame = 0;
+window.addEventListener("scroll", () => { cancelAnimationFrame(scrollFrame); scrollFrame = requestAnimationFrame(updateActiveSection); }, { passive: true });
 
-function dessinerFormulaire() {
-  const f = $("formulaire"); f.replaceChildren();
-  if (S.herite) f.append(el("div", { class: "bandeau" },
-    "Ce profil hérite d'un autre fichier (heriter_de). Les valeurs affichées sont les valeurs finales ; à l'enregistrement, le profil sera écrit en entier, sans héritage."));
-  let avance = false;
+function renderForm() {
+  const form = $("form"); form.replaceChildren();
+  if (S.legacy) form.append(el("div", { class: "banner" }, t("form.legacy")));
+  if (S.inherits) form.append(el("div", { class: "banner" }, t("form.inherits")));
+  let advanced = false;
   for (const sec of S.schema) {
-    if (sec.avance && !avance) { f.append(el("h2", { class: "titre-avance" }, "Réglages avancés")); avance = true; }
-    f.append(rendreSection(sec));
+    if (sec.advanced && !advanced) { form.append(el("h2", { class: "advanced-title" }, t("form.advanced_title"))); advanced = true; }
+    form.append(renderSection(sec));
   }
-  dessinerSommaire();
+  renderToc();
 }
 
-// ---------------------------------------------------------------- fichiers
-function remplirProfils() {
-  const s = $("profil"); s.replaceChildren();
-  const liste = S.profils.includes(S.chemin) || !S.chemin ? S.profils : [S.chemin, ...S.profils];
-  for (const p of liste) s.append(el("option", { value: p }, p));
-  s.value = S.chemin;
+// ---------------------------------------------------------------- files
+function fillProfiles() {
+  const s = $("profile"); s.replaceChildren();
+  const list = S.profiles.includes(S.path) || !S.path ? S.profiles : [S.path, ...S.profiles];
+  for (const p of list) s.append(el("option", { value: p }, p));
+  s.value = S.path;
 }
-async function charger(chemin) {
-  const r = await api("/api/config?chemin=" + encodeURIComponent(chemin));
-  S.chemin = r.chemin; S.donnees = r.donnees; S.herite = r.herite; S.genere = r.genere;
-  for (const sec of S.schema) completer(section(sec.id), sec.champs);
-  remplirProfils(); dessinerFormulaire(); marquerSale(false);
-  memo.ecrire("pc.profil", S.chemin);
+async function load(path) {
+  const r = await api("/api/config?path=" + encodeURIComponent(path));
+  S.path = r.path; S.data = r.data; S.inherits = r.inherits; S.generated = r.generated; S.legacy = r.legacy;
+  for (const sec of S.schema) fillDefaults(table(sec.id), sec.fields);
+  fillProfiles(); renderForm(); setDirty(false);
+  store.write("pc.profile", S.path);
 }
-function erreursValidation() {
-  const erreurs = [];
-  const verifier = (obj, champs, prefixe) => {
-    for (const ch of champs) {
-      if (ch.type === "tables") {
-        const noms = obj[ch.cle].map(x => x.nom);
-        obj[ch.cle].forEach((it, i) => verifier(it, ch.champs, `${prefixe} › ${it.nom || ch.nom_element + " " + (i + 1)}`));
-        const doublons = noms.filter((n, i) => noms.indexOf(n) !== i);
-        if (doublons.length) erreurs.push(`${prefixe} : nom en double « ${doublons[0]} »`);
-      } else if (!valide(ch, obj[ch.cle])) erreurs.push(`${prefixe} › ${ch.label}`);
+function validationErrors() {
+  const errors = [];
+  const check = (obj, fields, prefix, where) => {
+    for (const fd of fields) {
+      const path = `${prefix}.${fd.key}`;
+      if (fd.type === "tables") {
+        const names = obj[fd.key].map(x => x.name);
+        obj[fd.key].forEach((it, i) => check(it, fd.fields, path, `${where} › ${it.name || fd.item + " " + (i + 1)}`));
+        const dup = names.filter((n, i) => names.indexOf(n) !== i);
+        if (dup.length) errors.push(t("save.duplicate", { where, name: dup[0] }));
+      } else if (!isValid(fd, obj[fd.key])) errors.push(`${where} › ${labelOf(path, fd.key)}`);
     }
   };
-  for (const sec of S.schema) verifier(section(sec.id), sec.champs, sec.titre);
-  return erreurs;
+  for (const sec of S.schema) check(table(sec.id), sec.fields, sec.id, sectionText(sec.id).title || sec.id);
+  return errors;
 }
-async function enregistrer(chemin = S.chemin, nouveau = false) {
-  const erreurs = erreursValidation();
-  if (erreurs.length) { toast("Valeurs invalides :\n" + erreurs.slice(0, 6).join("\n"), true); return false; }
-  if (!nouveau && (!S.genere || S.herite) && !S.confirme.has(chemin)) {
-    const raisons = [];
-    if (!S.genere) raisons.push("les commentaires détaillés du fichier seront remplacés par des commentaires courts");
-    if (S.herite) raisons.push("l'héritage (heriter_de) sera remplacé par la configuration complète");
-    if (!confirm(`Enregistrer ${chemin} :\n- ${raisons.join("\n- ")}\n\nAstuce : « Enregistrer sous… » crée un nouveau profil et garde l'original intact.\n\nContinuer ?`)) return false;
-    S.confirme.add(chemin);
+async function save(path = S.path, isNew = false) {
+  const errors = validationErrors();
+  if (errors.length) { toast(t("save.invalid") + "\n" + errors.slice(0, 6).join("\n"), true); return false; }
+  if (!isNew && (!S.generated || S.inherits || S.legacy) && !S.confirmed.has(path)) {
+    const reasons = [];
+    if (!S.generated) reasons.push(t("save.reason_comments"));
+    if (S.inherits) reasons.push(t("save.reason_inherit"));
+    if (S.legacy) reasons.push(t("save.reason_legacy"));
+    if (!confirm(`${t("save.confirm_intro", { path })}\n- ${reasons.join("\n- ")}\n\n${t("save.tip")}\n\n${t("save.continue")}`)) return false;
+    S.confirmed.add(path);
   }
-  const r = await api("/api/enregistrer", { chemin, donnees: S.donnees, nouveau });
-  S.profils = r.profils; S.genere = true; S.herite = false;
-  const change = r.chemin !== S.chemin;
-  S.chemin = r.chemin;
-  remplirProfils(); marquerSale(false);
-  if (change || $("formulaire").querySelector(".bandeau")) { const y = scrollY; dessinerFormulaire(); scrollTo(0, y); }
-  memo.ecrire("pc.profil", S.chemin);
-  toast(`Enregistré : ${r.chemin}`);
+  const r = await api("/api/save", { path, data: S.data, new: isNew });
+  S.profiles = r.profiles; S.generated = true;
+  const hadBanner = S.legacy || S.inherits;
+  S.inherits = false; S.legacy = false;
+  const changed = r.path !== S.path;
+  S.path = r.path;
+  fillProfiles(); setDirty(false);
+  if (changed || hadBanner) { const y = scrollY; renderForm(); scrollTo(0, y); }
+  store.write("pc.profile", S.path);
+  toast(t("save.saved", { path: r.path }));
   return true;
 }
 
-// ---------------------------------------------------------------- exécution
-function progression(ligne) {
-  let m = ligne.match(/^(.+?) : (\d+) photo\(s\) à traiter/);
+// ---------------------------------------------------------------- running
+// Parses the progress lines printed by photo_curator.py when it is not in a terminal.
+function progress(line) {
+  let m = line.match(/^(.+?): (\d+) photo\(s\) to process/);
   if (m) {
-    $("progression").hidden = false; $("prog-titre").textContent = m[1];
-    $("prog-texte").textContent = `0 / ${m[2]}`; $("prog-barre").style.width = "0%";
+    $("progress").hidden = false;
+    S.progressTitle = m[1]; renderProgressTitle();
+    $("progress-text").textContent = `0 / ${m[2]}`; $("progress-bar").style.width = "0%";
     return;
   }
-  m = ligne.match(/^\[(\d+)\/(\d+)\]\s*(\d+)\s*%.*?(?:reste ~(\S+))?$/);
+  m = line.match(/^\[(\d+)\/(\d+)\]\s*(\d+)\s*%.*?(?:~(\S+) left)?$/);
   if (m) {
-    $("progression").hidden = false;
-    $("prog-texte").textContent = `${m[1]} / ${m[2]}` + (m[4] && m[1] !== m[2] ? ` · reste ~${m[4]}` : "");
-    $("prog-barre").style.width = m[3] + "%";
+    $("progress").hidden = false;
+    $("progress-text").textContent = `${m[1]} / ${m[2]}` + (m[4] && m[1] !== m[2] ? ` · ${t("run.left", { time: m[4] })}` : "");
+    $("progress-bar").style.width = m[3] + "%";
   }
 }
-function statut(texte, cls = "") { const s = $("statut"); s.textContent = texte; s.className = cls; }
-function journal(ouvrir) {
-  $("tiroir").hidden = !ouvrir;
-  $("btn-journal").setAttribute("aria-expanded", String(ouvrir));
-  $("btn-journal").textContent = ouvrir ? "Journal ▾" : "Journal ▴";
-  if (ouvrir) { const pre = $("journal"); pre.scrollTop = pre.scrollHeight; }
+function renderProgressTitle() {
+  const title = S.progressTitle || "";
+  $("progress-title").textContent = title === "Analysing photos" ? t("run.analysing") : title;
 }
-async function suivre() {
+function setStatus(key, cls = "", vars = {}) { S.status = { key, cls, vars }; renderStatus(); }
+function renderStatus() { const s = $("status"); s.textContent = t(S.status.key, S.status.vars); s.className = S.status.cls; }
+function showLog(open) {
+  $("drawer").hidden = !open;
+  $("btn-log").setAttribute("aria-expanded", String(open));
+  $("btn-log").textContent = `${t("run.log")} ${open ? "▾" : "▴"}`;
+  if (open) { const pre = $("log"); pre.scrollTop = pre.scrollHeight; }
+}
+async function follow() {
   try {
-    const j = await api("/api/journal?depuis=" + S.total);
-    const pre = $("journal");
-    if (j.lignes.length) {
-      for (const l of j.lignes) progression(l);
-      const enBas = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+    const j = await api("/api/log?since=" + S.total);
+    const pre = $("log");
+    if (j.lines.length) {
+      for (const l of j.lines) progress(l);
+      const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
       if (S.total === 0) pre.textContent = "";
-      pre.textContent += j.lignes.join("\n") + "\n";
+      pre.textContent += j.lines.join("\n") + "\n";
       S.total = j.total;
-      if (enBas) pre.scrollTop = pre.scrollHeight;
+      if (atBottom) pre.scrollTop = pre.scrollHeight;
     }
-    $("btn-lancer").hidden = j.en_cours; $("btn-arreter").hidden = !j.en_cours;
-    if (j.en_cours) statut("En cours…", "run");
-    else if (j.code === 0) statut("✓ Terminé", "ok");
-    else if (j.code !== null) statut(`✗ Échec (code ${j.code})`, "ko");
-    $("btn-planche-rapide").hidden = j.en_cours || j.code !== 0;
-    if (!j.en_cours && S.minuteur) {
-      clearInterval(S.minuteur); S.minuteur = null;
-      if (j.code !== 0 && j.code !== null) journal(true);
+    $("btn-run").hidden = j.running; $("btn-stop").hidden = !j.running;
+    if (j.running) setStatus("run.running", "run");
+    else if (j.code === 0) setStatus("run.done", "ok");
+    else if (j.code !== null) setStatus("run.failed", "ko", { code: j.code });
+    $("btn-view-sheet").hidden = j.running || j.code !== 0;
+    if (!j.running && S.timer) {
+      clearInterval(S.timer); S.timer = null;
+      if (j.code !== 0 && j.code !== null) showLog(true);
     }
     return j;
-  } catch (e) { statut("Serveur injoignable", "ko"); clearInterval(S.minuteur); S.minuteur = null; }
+  } catch (e) { setStatus("run.unreachable", "ko"); clearInterval(S.timer); S.timer = null; }
 }
-async function lancer() {
-  if (S.sale && !(await enregistrer())) return;
-  memo.ecrire("pc.python", $("python").value.trim());
-  await api("/api/lancer", { chemin: S.chemin, python: $("python").value.trim(), diagnostic: $("diagnostic").checked });
-  S.total = 0; $("journal").textContent = ""; $("progression").hidden = true; $("btn-planche-rapide").hidden = true;
-  if (!S.minuteur) S.minuteur = setInterval(suivre, 700);
-  suivre();
+async function run() {
+  if (S.dirty && !(await save())) return;
+  store.write("pc.python", $("python").value.trim());
+  await api("/api/run", { path: S.path, python: $("python").value.trim(), diagnostic: $("diagnostic").checked });
+  S.total = 0; $("log").textContent = ""; $("progress").hidden = true; $("btn-view-sheet").hidden = true;
+  if (!S.timer) S.timer = setInterval(follow, 700);
+  follow();
 }
 
-// ---------------------------------------------------------------- explorateur
-// Modes : dossier (choisir un dossier existant), nouveau (dossier existant ou à créer),
-// fichier (choisir / nommer un fichier). Renvoie la valeur à écrire dans le profil, ou null.
-const E = { opts: null, info: null, resoudre: null, resultat: null };
-const MODES_EXP = {
-  dossier: { titre: "Choisir un dossier", bouton: "Choisir ce dossier", nom: null },
-  nouveau: { titre: "Choisir le dossier de sortie", bouton: "Choisir", nom: "Sous-dossier (créé à l'exécution)" },
-  fichier: { titre: "Choisir un fichier", bouton: "Choisir", nom: "Nom du fichier" },
+// ---------------------------------------------------------------- file browser
+// Modes: folder (pick an existing folder), new (existing folder or one to create),
+// file (pick / name a file). Resolves with the value to write in the profile, or null.
+const B = { opts: null, info: null, resolve: null, result: null };
+const BROWSER_MODES = {
+  folder: { title: "browser.title_folder", button: "browser.choose_folder", name: null },
+  new: { title: "browser.title_new", button: "browser.choose", name: "browser.name_new" },
+  file: { title: "browser.title_file", button: "browser.choose", name: "browser.name_file" },
 };
-function joindre(base, nom) {
-  if (!nom) return base;
-  if (base === ".") return nom;
+function joinPath(base, name) {
+  if (!name) return base;
+  if (base === ".") return name;
   const sep = base.includes("\\") && !base.includes("/") ? "\\" : "/";
-  return base.endsWith("/") || base.endsWith("\\") ? base + nom : base + sep + nom;
+  return base.endsWith("/") || base.endsWith("\\") ? base + name : base + sep + name;
 }
-function resultatExp() {
-  const nom = $("exp-nom").value.trim();
-  if (!E.info) return null;
-  if (E.opts.mode === "fichier" && !nom) return null;
-  return joindre(E.info.valeur, E.opts.mode === "dossier" ? "" : nom);
+function browserResult() {
+  const name = $("br-name").value.trim();
+  if (!B.info) return null;
+  if (B.opts.mode === "file" && !name) return null;
+  return joinPath(B.info.value, B.opts.mode === "folder" ? "" : name);
 }
-function majPiedExp() {
-  const v = resultatExp();
-  $("exp-resultat").textContent = v === null ? "" : `Sera enregistré comme : ${v}`;
-  $("exp-choisir").disabled = v === null;
+function refreshBrowserFoot() {
+  const v = browserResult();
+  $("br-result").textContent = v === null ? "" : t("browser.will_be_saved", { value: v });
+  $("br-choose").disabled = v === null;
 }
-async function naviguerExp(chemin, premier = false) {
-  const q = new URLSearchParams({ chemin, profil: E.opts.profil || "", ext: E.opts.ext || "", caches: $("exp-caches").checked ? "1" : "0" });
+function shortcutLabel(s) {
+  if (s.kind === "profile") return t("browser.profile_folder");
+  if (s.kind === "home") return t("browser.home");
+  if (s.kind === "drive") return t("browser.drive", { name: s.name });
+  if (s.kind === "root") return t("browser.root");
+  return s.name;
+}
+async function browseTo(path, first = false) {
+  const q = new URLSearchParams({ path, profile: B.opts.profile || "", ext: B.opts.ext || "", hidden: $("br-hidden").checked ? "1" : "0" });
   let r;
-  try { r = await api("/api/parcourir?" + q); } catch (e) { toast(e.message, true); return; }
-  if (premier && E.opts.mode === "nouveau" && !r.nom && r.parent && r.valeur !== ".") {
-    // le dossier de sortie existe déjà : on se place dans son parent avec son nom pré-rempli
-    $("exp-nom").value = r.segments[r.segments.length - 1].nom;
-    return naviguerExp(r.parent);
+  try { r = await api("/api/browse?" + q); } catch (e) { toast(e.message, true); return; }
+  if (first && B.opts.mode === "new" && !r.name && r.parent && r.value !== ".") {
+    // the output folder already exists: show its parent with its name prefilled
+    $("br-name").value = r.segments[r.segments.length - 1].name;
+    return browseTo(r.parent);
   }
-  if (premier && r.nom) $("exp-nom").value = r.nom;
-  E.info = r;
-  const fil = $("exp-fil"); fil.replaceChildren();
+  if (first && r.name) $("br-name").value = r.name;
+  B.info = r;
+  const crumbs = $("br-crumbs"); crumbs.replaceChildren();
   r.segments.forEach((sg, i) => {
-    if (i > 0 && !/[\\/]$/.test(r.segments[i - 1].nom)) fil.append(el("span", { class: "sep" }, "/"));
-    fil.append(el("button", { type: "button", onclick: () => naviguerExp(sg.chemin) }, sg.nom));
+    if (i > 0 && !/[\\/]$/.test(r.segments[i - 1].name)) crumbs.append(el("span", { class: "sep" }, "/"));
+    crumbs.append(el("button", { type: "button", onclick: () => browseTo(sg.path) }, sg.name));
   });
-  $("exp-haut").disabled = !r.parent;
-  $("exp-raccourcis").replaceChildren(...r.raccourcis.map(rc =>
-    el("li", {}, el("button", { type: "button", title: rc.chemin, onclick: () => naviguerExp(rc.chemin) }, rc.nom))));
-  const liste = $("exp-liste"); liste.replaceChildren();
-  const sep = r.dossier.includes("\\") ? "\\" : "/";
-  const dans = (nom) => r.dossier.endsWith(sep) ? r.dossier + nom : r.dossier + sep + nom;
-  for (const d of r.dossiers)
-    liste.append(el("button", { type: "button", class: "entree", onclick: () => naviguerExp(dans(d)) },
-      el("span", { class: "ico" }, "📁"), d));
-  if (E.opts.mode === "fichier") for (const f of r.fichiers) {
-    const b = el("button", { type: "button", class: "entree fichier" + (f === $("exp-nom").value ? " choisi" : ""),
-      onclick: () => { $("exp-nom").value = f; liste.querySelectorAll(".choisi").forEach(x => x.classList.remove("choisi")); b.classList.add("choisi"); majPiedExp(); },
-      ondblclick: () => choisirExp() }, el("span", { class: "ico" }, "📄"), f);
-    liste.append(b);
+  $("br-up").disabled = !r.parent;
+  $("br-shortcuts").replaceChildren(...r.shortcuts.map(s =>
+    el("li", {}, el("button", { type: "button", title: s.path, onclick: () => browseTo(s.path) }, shortcutLabel(s)))));
+  const list = $("br-list"); list.replaceChildren();
+  const sep = r.folder.includes("\\") ? "\\" : "/";
+  const inside = (name) => r.folder.endsWith(sep) ? r.folder + name : r.folder + sep + name;
+  for (const d of r.dirs)
+    list.append(el("button", { type: "button", class: "entry", onclick: () => browseTo(inside(d)) },
+      el("span", { class: "icon" }, "📁"), d));
+  if (B.opts.mode === "file") for (const f of r.files) {
+    const b = el("button", { type: "button", class: "entry file" + (f === $("br-name").value ? " selected" : ""),
+      onclick: () => { $("br-name").value = f; list.querySelectorAll(".selected").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); refreshBrowserFoot(); },
+      ondblclick: () => chooseInBrowser() }, el("span", { class: "icon" }, "📄"), f);
+    list.append(b);
   }
-  if (!liste.children.length) liste.append(el("div", { class: "exp-vide" }, "Aucun sous-dossier ici."));
-  liste.scrollTop = 0;
-  const info = $("exp-info"); info.replaceChildren();
-  if (r.photos) info.append(el("strong", {}, `${r.photos} photo(s)`), " directement dans ce dossier");
-  else info.append("Aucune photo directement dans ce dossier");
-  if (E.opts.mode === "dossier" && r.dossiers.length) info.append(" · les sous-dossiers sont aussi parcourus lors du scan");
-  if (E.opts.mode === "nouveau") info.append(" · ⚠ le dossier de sortie est vidé à chaque exécution : choisissez-en un dédié");
-  if (r.tronque) info.append(" · liste tronquée");
-  majPiedExp();
+  if (!list.children.length) list.append(el("div", { class: "br-empty" }, t("browser.empty")));
+  list.scrollTop = 0;
+  const info = $("br-info"); info.replaceChildren();
+  if (r.photos) info.append(el("strong", {}, t("browser.photos_here", { n: r.photos })), t("browser.directly_here"));
+  else info.append(t("browser.no_photos_here"));
+  if (B.opts.mode === "folder" && r.dirs.length) info.append(t("browser.subfolders_scanned"));
+  if (B.opts.mode === "new") info.append(t("browser.output_warning"));
+  if (r.truncated) info.append(t("browser.truncated"));
+  refreshBrowserFoot();
 }
-function choisirExp() {
-  const v = resultatExp();
+function chooseInBrowser() {
+  const v = browserResult();
   if (v === null) return;
-  E.resultat = v; $("explorateur").close();
+  B.result = v; $("browser").close();
 }
-function explorer(opts) {
-  E.opts = opts; E.info = null; E.resultat = null;
-  const m = MODES_EXP[opts.mode] || MODES_EXP.dossier;
-  $("exp-titre").textContent = opts.titre ? `${m.titre} — ${opts.titre}` : m.titre;
-  $("exp-choisir").textContent = m.bouton;
-  $("exp-nom-bloc").hidden = !m.nom; $("exp-nom-label").textContent = m.nom || "";
-  $("exp-nom").value = ""; $("exp-resultat").textContent = ""; $("exp-info").textContent = "Chargement…";
-  $("exp-liste").replaceChildren(); $("exp-fil").replaceChildren(); $("exp-choisir").disabled = true;
-  $("exp-saisie").hidden = true; $("exp-fil").hidden = false;
-  $("explorateur").showModal();
-  naviguerExp(opts.valeur || "", true);
-  return new Promise((res) => { E.resoudre = res; });
+function openBrowser(opts) {
+  B.opts = opts; B.info = null; B.result = null;
+  const m = BROWSER_MODES[opts.mode] || BROWSER_MODES.folder;
+  $("br-title").textContent = opts.title ? `${t(m.title)} — ${opts.title}` : t(m.title);
+  $("br-choose").textContent = t(m.button);
+  $("br-name-row").hidden = !m.name; $("br-name-label").textContent = m.name ? t(m.name) : "";
+  $("br-name").value = ""; $("br-result").textContent = ""; $("br-info").textContent = t("browser.loading");
+  $("br-list").replaceChildren(); $("br-crumbs").replaceChildren(); $("br-choose").disabled = true;
+  $("br-typed").hidden = true; $("br-crumbs").hidden = false;
+  $("browser").showModal();
+  browseTo(opts.value || "", true);
+  return new Promise((res) => { B.resolve = res; });
 }
-$("explorateur").addEventListener("close", () => { if (E.resoudre) { E.resoudre(E.resultat); E.resoudre = null; } });
-$("exp-choisir").addEventListener("click", choisirExp);
-$("exp-haut").addEventListener("click", () => E.info?.parent && naviguerExp(E.info.parent));
-$("exp-caches").addEventListener("change", () => E.info && naviguerExp(E.info.dossier));
-$("exp-nom").addEventListener("input", majPiedExp);
-$("exp-nom").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); choisirExp(); } });
-$("exp-editer").addEventListener("click", () => {
-  const s = $("exp-saisie"); const voir = s.hidden;
-  s.hidden = !voir; $("exp-fil").hidden = voir;
-  if (voir) { s.value = E.info?.dossier || ""; s.focus(); s.select(); }
+$("browser").addEventListener("close", () => { if (B.resolve) { B.resolve(B.result); B.resolve = null; } });
+$("br-choose").addEventListener("click", chooseInBrowser);
+$("br-up").addEventListener("click", () => B.info?.parent && browseTo(B.info.parent));
+$("br-hidden").addEventListener("change", () => B.info && browseTo(B.info.folder));
+$("br-name").addEventListener("input", refreshBrowserFoot);
+$("br-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); chooseInBrowser(); } });
+$("br-edit").addEventListener("click", () => {
+  const s = $("br-typed"); const show = s.hidden;
+  s.hidden = !show; $("br-crumbs").hidden = show;
+  if (show) { s.value = B.info?.folder || ""; s.focus(); s.select(); }
 });
-$("exp-saisie").addEventListener("keydown", (e) => {
+$("br-typed").addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
   e.preventDefault();
-  const v = $("exp-saisie").value.trim();
-  $("exp-saisie").hidden = true; $("exp-fil").hidden = false;
-  if (v) naviguerExp(v);
+  const v = $("br-typed").value.trim();
+  $("br-typed").hidden = true; $("br-crumbs").hidden = false;
+  if (v) browseTo(v);
 });
-$("exp-nouveau").addEventListener("click", action(async () => {
-  if (!E.info) return;
-  const nom = prompt("Nom du nouveau dossier :");
-  if (!nom || !nom.trim()) return;
-  const r = await api("/api/creer_dossier", { parent: E.info.dossier, nom: nom.trim() });
-  await naviguerExp(r.chemin);
+$("br-mkdir").addEventListener("click", action(async () => {
+  if (!B.info) return;
+  const name = prompt(t("browser.new_folder_prompt"));
+  if (!name || !name.trim()) return;
+  const r = await api("/api/mkdir", { parent: B.info.folder, name: name.trim() });
+  await browseTo(r.path);
 }));
 
-// ---------------------------------------------------------------- menu « ⋯ »
-function menu(ouvrir) {
-  $("menu-plus").hidden = !ouvrir;
-  $("btn-plus").setAttribute("aria-expanded", String(ouvrir));
+// ---------------------------------------------------------------- "⋯" menu
+function showMenu(open) {
+  $("more-menu").hidden = !open;
+  $("btn-more").setAttribute("aria-expanded", String(open));
 }
-$("btn-plus").addEventListener("click", (e) => { e.stopPropagation(); menu($("menu-plus").hidden); });
-document.addEventListener("click", (e) => { if (!$("menu-plus").hidden && !$("menu-plus").contains(e.target) && !$("explorateur").open) menu(false); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("explorateur").open) { menu(false); } });
+$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); showMenu($("more-menu").hidden); });
+document.addEventListener("click", (e) => { if (!$("more-menu").hidden && !$("more-menu").contains(e.target) && !$("browser").open) showMenu(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("browser").open) showMenu(false); });
 
-// ---------------------------------------------------------------- démarrage
-$("profil").addEventListener("change", action(async () => {
-  const cible = $("profil").value;
-  if (S.sale && !confirm("Abandonner les modifications non enregistrées ?")) { $("profil").value = S.chemin; return; }
-  await charger(cible);
+// ---------------------------------------------------------------- start-up
+$("profile").addEventListener("change", action(async () => {
+  const target = $("profile").value;
+  if (S.dirty && !confirm(t("save.discard"))) { $("profile").value = S.path; return; }
+  await load(target);
 }));
-$("btn-recharger").addEventListener("click", action(async () => {
-  if (S.sale && !confirm("Abandonner les modifications non enregistrées ?")) return;
-  await charger(S.chemin);
+$("btn-reload").addEventListener("click", action(async () => {
+  if (S.dirty && !confirm(t("save.discard"))) return;
+  await load(S.path);
 }));
-$("btn-enregistrer").addEventListener("click", action(() => enregistrer()));
-$("btn-enregistrer-sous").addEventListener("click", action(async () => {
-  const dossier = S.chemin.includes("/") ? S.chemin.slice(0, S.chemin.lastIndexOf("/") + 1) : "";
-  let nom = prompt("Nom du nouveau profil (créé dans le même dossier, pour garder les chemins relatifs valides) :", "config_nouveau.toml");
-  if (!nom) return;
-  nom = nom.trim().replace(/[\\/]/g, "_"); if (!nom.toLowerCase().endsWith(".toml")) nom += ".toml";
-  await enregistrer(dossier + nom, true);
+$("btn-save").addEventListener("click", action(() => save()));
+$("btn-save-as").addEventListener("click", action(async () => {
+  const folder = S.path.includes("/") ? S.path.slice(0, S.path.lastIndexOf("/") + 1) : "";
+  let name = prompt(t("save.save_as_prompt"), t("save.save_as_default"));
+  if (!name) return;
+  name = name.trim().replace(/[\\/]/g, "_"); if (!name.toLowerCase().endsWith(".toml")) name += ".toml";
+  await save(folder + name, true);
 }));
-$("btn-lancer").addEventListener("click", action(lancer));
-$("btn-arreter").addEventListener("click", action(() => api("/api/arreter", {})));
-$("btn-journal").addEventListener("click", () => journal($("tiroir").hidden));
-$("btn-fermer-journal").addEventListener("click", () => journal(false));
-$("btn-sortie").addEventListener("click", action(async () => { menu(false); await api("/api/ouvrir_sortie", { chemin: S.chemin }); }));
-$("btn-planche").addEventListener("click", action(async () => { menu(false); await api("/api/ouvrir_planche", { chemin: S.chemin }); }));
-$("btn-planche-rapide").addEventListener("click", action(() => api("/api/ouvrir_planche", { chemin: S.chemin })));
+$("btn-run").addEventListener("click", action(run));
+$("btn-stop").addEventListener("click", action(() => api("/api/stop", {})));
+$("btn-log").addEventListener("click", () => showLog($("drawer").hidden));
+$("btn-close-log").addEventListener("click", () => showLog(false));
+$("btn-open-output").addEventListener("click", action(async () => { showMenu(false); await api("/api/open_output", { path: S.path }); }));
+$("btn-open-sheet").addEventListener("click", action(async () => { showMenu(false); await api("/api/open_sheet", { path: S.path }); }));
+$("btn-view-sheet").addEventListener("click", action(() => api("/api/open_sheet", { path: S.path })));
 $("btn-python").addEventListener("click", action(async () => {
-  const v = await explorer({ valeur: $("python").value.trim(), mode: "fichier", ext: "*", profil: "", titre: "interpréteur Python" });
-  if (v !== null) { $("python").value = v; memo.ecrire("pc.python", v); $("test-env").textContent = ""; }
+  const v = await openBrowser({ value: $("python").value.trim(), mode: "file", ext: "*", profile: "", title: t("browser.python_title") });
+  if (v !== null) { $("python").value = v; store.write("pc.python", v); $("test-env").textContent = ""; }
 }));
-$("btn-tester").addEventListener("click", action(async () => {
-  const t = $("test-env"); t.textContent = "Test en cours (peut prendre quelques secondes)…"; t.style.color = "";
+$("btn-test").addEventListener("click", action(async () => {
+  const out = $("test-env"); out.textContent = t("run.testing"); out.style.color = "";
   const python = $("python").value.trim();
-  const r = await api("/api/tester", { python });
-  memo.ecrire("pc.python", python);
-  t.textContent = (r.ok ? "✓ " : "✗ ") + r.message; t.style.color = r.ok ? "var(--ok)" : "var(--danger)";
+  const r = await api("/api/test", { python });
+  store.write("pc.python", python);
+  out.textContent = (r.ok ? "✓ " : "✗ ") + r.message; out.style.color = r.ok ? "var(--ok)" : "var(--danger)";
 }));
-window.addEventListener("beforeunload", (e) => { if (S.sale) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 (async () => {
   try {
-    const etat = await api("/api/etat");
-    S.schema = etat.schema; S.profils = etat.profils;
-    $("python").value = memo.lire("pc.python") || etat.python;
-    const memorise = memo.lire("pc.profil");
-    const depart = S.profils.includes(memorise) ? memorise : etat.defaut;
-    if (!depart) { $("formulaire").textContent = "Aucun fichier .toml trouvé dans " + etat.dossier; return; }
-    await charger(depart);
-    const j = await suivre();
-    if (j && j.en_cours && !S.minuteur) S.minuteur = setInterval(suivre, 700);
+    const state = await api("/api/state");
+    S.schema = state.schema; S.profiles = state.profiles; S.locales = state.locales;
+    $("lang-switch").replaceChildren(...Object.keys(S.locales).map((lang) =>
+      el("button", { type: "button", "data-lang": lang, title: S.locales[lang].language_name, "aria-pressed": "false",
+                     onclick: () => setLanguage(lang) }, lang.toUpperCase())));
+    const preferred = store.read("pc.lang") || (navigator.language || "en").slice(0, 2).toLowerCase();
+    S.lang = S.locales[preferred] ? preferred : "en";
+    applyStaticTexts();
+    $("log").textContent = t("run.log_placeholder");
+    $("python").value = store.read("pc.python") || state.python;
+    const remembered = store.read("pc.profile");
+    const start = S.profiles.includes(remembered) ? remembered : state.default;
+    if (!start) { $("form").textContent = t("form.no_toml", { folder: state.folder }); return; }
+    await load(start);
+    const j = await follow();
+    if (j && j.running && !S.timer) S.timer = setInterval(follow, 700);
   } catch (e) { toast(e.message, true); }
 })();
 </script>
