@@ -16,7 +16,9 @@ tag that were analysed before automatic straightening are recomputed once.
 from __future__ import annotations
 
 import argparse
+import base64
 import html
+import io
 import json
 import math
 import re
@@ -1167,7 +1169,28 @@ def _chip(text: str, value: float | None = None, cls: str = "") -> str:
     return f'<span class="chip {cls}">{html.escape(text)}</span>'
 
 
-def _sheet_card(c: Candidate, name: str, rank: int) -> str:
+THUMB_SIZE = 480  # px, longest side of the thumbnails embedded in the contact sheet
+
+
+def sheet_thumbnail(path: Path) -> str | None:
+    """Small JPEG embedded as a data: URI, or None if the photo cannot be read.
+
+    Embedding keeps the sheet self-contained: sandboxed browsers (Flatpak, Snap)
+    that are handed only the HTML file cannot read the photos next to it.
+    """
+    try:
+        with Image.open(path) as img:
+            img.draft("RGB", (THUMB_SIZE, THUMB_SIZE))  # fast JPEG downscale while decoding
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            img.thumbnail((THUMB_SIZE, THUMB_SIZE))
+            buf = io.BytesIO()
+            img.save(buf, "JPEG", quality=78, optimize=True)
+    except Exception:
+        return None
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _sheet_card(c: Candidate, name: str, rank: int, thumb: str | None = None) -> str:
     comp = c.components
     comp_rows = []
     for key, label in (("aesthetic", "Aesthetics"), ("sharpness", "Face sharpness"),
@@ -1196,7 +1219,7 @@ def _sheet_card(c: Candidate, name: str, rank: int) -> str:
     date = f"{MONTHS[c.dt.month - 1]} {c.dt.day}, {c.dt.year} · {c.dt:%H:%M}"
     event = f"event #{c.event} ({c.event_size} photo{'s' if c.event_size > 1 else ''})"
     return f"""<figure>
-<a class="img" href="{src}" target="_blank" rel="noopener"><img src="{src}" alt="{html.escape(c.path.name)}" loading="lazy" decoding="async"></a>
+<a class="img" href="{src}" target="_blank" rel="noopener"><img src="{thumb or src}" alt="{html.escape(c.path.name)}" loading="lazy" decoding="async"></a>
 <figcaption>
 <div class="row"><span class="score">{c.score:.3f}</span><span class="date">pic{rank:02d} · {html.escape(date)}</span></div>
 <div class="reason">{html.escape(c.reason)} <span class="date">· {html.escape(event)}</span></div>
@@ -1216,7 +1239,8 @@ def write_contact_sheet(exported: list[tuple[Candidate, str]], cfg: Config, n_ca
     sections = []
     for month in sorted(by_month):
         year, m = month.split("-")
-        cards = "\n".join(_sheet_card(c, name, rank) for rank, (c, name) in enumerate(by_month[month], start=1))
+        cards = "\n".join(_sheet_card(c, name, rank, sheet_thumbnail(cfg.output / name))
+                          for rank, (c, name) in enumerate(by_month[month], start=1))
         n = len(by_month[month])
         sections.append(f'<h2>{MONTHS[int(m) - 1]} {year} <small>· {n} photo{"s" if n > 1 else ""}'
                         f'</small></h2>\n<div class="grid">\n{cards}\n</div>')

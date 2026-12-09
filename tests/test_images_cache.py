@@ -180,6 +180,8 @@ def test_export_and_contact_sheet(cfg, tmp_path):
     assert "IMG%20%3C1%3E.jpg" in text          # file name encoded in the URL
     assert "IMG &lt;1&gt;.jpg" in text          # and escaped in the text
     assert pc.REASON_BEST_OF_EVENT in text and "Léa +0.100" in text
+    # Thumbnails are embedded, so the sheet works even when the browser cannot read the folder.
+    assert text.count('src="data:image/jpeg;base64,') == 2
 
     pc.export(_selection(tmp_path)[:1], cfg)    # re-export: the marked folder is emptied
     assert len(list(cfg.output.glob("2024-*"))) == 1
@@ -202,3 +204,12 @@ def test_list_images_excludes_output_and_references(cfg, tmp_path):
     Image.new("RGB", (4, 4)).save(tmp_path / "photos" / "x.PORTRAIT.ORIGINAL.jpg")
     names = [p.name for p in pc.list_images(cfg)]
     assert names == ["a.jpg", "b.JPG"]
+
+
+def test_sheet_thumbnail(tmp_path):
+    import base64, io
+    uri = pc.sheet_thumbnail(save_jpeg(tmp_path / "a.jpg", size=(2000, 1000), orientation=6))
+    img = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))
+    assert img.size == (pc.THUMB_SIZE // 2, pc.THUMB_SIZE)   # straightened and downscaled
+    (tmp_path / "bad.jpg").write_text("not an image")
+    assert pc.sheet_thumbnail(tmp_path / "bad.jpg") is None
