@@ -4,10 +4,10 @@ __pycache__/
 .tmp-install/
 
 # ------------------------------------------------------------------------------
-# Données personnelles : ne jamais les versionner.
-# Avec `source = "."`, les photos sont dans ce dossier ; le cache contient les
-# empreintes des visages ; les portraits de référence sont des visages réels.
-# (Le dossier de sortie s'ignore lui-même : il contient son propre .gitignore.)
+# Personal data: never version it.
+# With `source = "."`, the photos live in this folder; the cache holds face
+# fingerprints; reference portraits are real faces.
+# (The output folder ignores itself: it holds its own .gitignore.)
 # ------------------------------------------------------------------------------
 *.[jJ][pP][gG]
 *.[jJ][pP][eE][gG]
@@ -19,5 +19,8 @@ __pycache__/
 *.[tT][iI][fF][fF]
 *cache*.json
 *cache*.json.tmp
+reference_faces/
+album_selection/
+# Folder names used by earlier versions
 reference_visage/
 selection_v2_album/

@@ -60,8 +60,8 @@ To see exactly what is installed and why:
 
 ### 2.3 Standard library only
 
-- **`interface.py`:** the graphical interface is a small local web server built only on the standard library (`http.server`, `threading`, `subprocess`, `webbrowser`). It adds no extra dependency, and the page is the static `interface.html`.
-- **`toml_commun.py`:** profile loading (`heriter_de` inheritance, merging, path resolution) shared by `photo_curator.py` and `interface.py`. Standard library only, so the interface can run on a Python without NumPy / Pillow.
+- **`interface.py`:** the graphical interface is a small local web server built only on the standard library (`http.server`, `threading`, `subprocess`, `webbrowser`). It adds no extra dependency, and the page is the static `interface.html`. Its texts live in `locales/en.json` and `locales/fr.json` (English / French switch).
+- **`toml_common.py`:** profile loading (`inherit_from` inheritance, translation of the French key names used by earlier versions, merging, path resolution) shared by `photo_curator.py` and `interface.py`. Standard library only, so the interface can run on a Python without NumPy / Pillow.
 - **`concurrent.futures`:** a thread pool decodes the next batch of photos while the current batch is being analysed.
 - **`tomllib`:** reads the configuration. `tomli` is only a fallback for Python < 3.11, which the install scripts do not allow.
 
@@ -81,32 +81,32 @@ Photo Curator uses **four pretrained models**. It does no training and no fine-t
 ### 3.1 How each model is used
 
 #### Image pipeline (first pass)
-- Each photo is **decoded once** (Pillow), **rotated according to its EXIF orientation tag** (`ImageOps.exif_transpose`), converted to RGB, then handed to every model that still needs it. Decoding runs in `threads_chargement` background threads, one batch ahead.
-- CLIP and CLIP-IQA+ run on **batches** of up to `taille_lot` photos (CLIP-IQA+ batches photos whose downscaled size is identical, which is the common case for photos from the same camera). If a batch fails, it is retried photo by photo so a single bad file cannot block the others.
+- Each photo is **decoded once** (Pillow), **rotated according to its EXIF orientation tag** (`ImageOps.exif_transpose`), converted to RGB, then handed to every model that still needs it. Decoding runs in `loader_threads` background threads, one batch ahead.
+- CLIP and CLIP-IQA+ run on **batches** of up to `batch_size` photos (CLIP-IQA+ batches photos whose downscaled size is identical, which is the common case for photos from the same camera). If a batch fails, it is retried photo by photo so a single bad file cannot block the others.
 - The date comes from EXIF `DateTimeOriginal` (Exif sub-IFD), then `DateTime`, then the file modification time.
 - `device = "auto"` picks CUDA (NVIDIA, or AMD through ROCm), then Apple MPS, then CPU.
 
-#### CLIP ViT-B/32 (setting `[modeles] clip_modele`)
+#### CLIP ViT-B/32 (setting `[models] clip_model`)
 - Each photo is encoded **once** into a 512-dimension normalised embedding, which is stored as `clip_emb` in `scores_cache.json`.
-- **Mood score:** the mood vector is the mean of the positive prompts minus the mean of the negative prompts (`[score.ambiance]`), compared to each photo embedding by cosine similarity.
+- **Mood score:** the mood vector is the mean of the positive prompts minus the mean of the negative prompts (`[score.mood]`), compared to each photo embedding by cosine similarity.
 - **Elements / scenes:** each text description, such as "the sea" or "a mountain", is encoded and compared to the cached image embeddings. The result is used as a filter or as a bonus. Because only the text side is encoded, this needs no new pass over the images.
-- **Diversity:** two photos whose embeddings have a cosine similarity above `seuil_similarite_clip` (default 0.85) are treated as near-duplicates.
+- **Diversity:** two photos whose embeddings have a cosine similarity above `clip_similarity_threshold` (default 0.85) are treated as near-duplicates.
 - Changing this model makes cached embeddings incompatible. Use a new cache file if you do.
 
-#### CLIP-IQA+ (setting `[modeles] metrique_esthetique`)
+#### CLIP-IQA+ (setting `[models] aesthetic_metric`)
 - No-reference image quality assessment. It compares the image to learned "good photo" / "bad photo" prompts in CLIP space.
 - It runs on the photo downscaled to `max_dim_eval` (768 px). The result is stored as `score` in the cache.
-- It is the main contributor to the final score (`poids_esthetique`).
+- It is the main contributor to the final score (`weight_aesthetic`).
 - Any other pyiqa metric name can be set here; see the [pyiqa model list](https://github.com/chaofengc/IQA-PyTorch/blob/main/docs/ModelCard.md). Changing it requires a new cache.
 
 #### MTCNN
-- It always runs on **CPU** (`device="cpu"`) on the photo downscaled to `max_dim_detection_visages` (1024 px). Detection runs once per photo: faces are cropped from the detected boxes (`MTCNN.extract`) instead of running detection a second time.
+- It always runs on **CPU** (`device="cpu"`) on the photo downscaled to `max_dim_face_detection` (1024 px). Detection runs once per photo: faces are cropped from the detected boxes (`MTCNN.extract`) instead of running detection a second time.
 - It returns face boxes, which are used to ignore tiny background faces and to crop faces for the **full-resolution Laplacian sharpness** check.
 - It also returns 5 landmarks (eyes, nose, mouth corners), which feed the **frontality and open-eyes** heuristic.
 
 #### Inception-ResNet-v1 / VGGFace2
 - It turns each detected face into a normalised 512-dimension embedding, stored in the cache.
-- A person's **signature** is the mean embedding of the largest face in each of their 1 to 3 reference portraits (`dossier_modeles`).
+- A person's **signature** is the mean embedding of the largest face in each of their 1 to 3 reference portraits (`reference_dir`).
 - A face counts as that person when its cosine similarity to the signature exceeds the configured threshold.
 
 ### 3.2 Non-AI image analysis
@@ -129,8 +129,8 @@ These are implemented directly in `photo_curator.py` with NumPy and Pillow, with
 | pyiqa / CLIP-IQA+ weights | `~/.cache/torch/hub/pyiqa/` (follows `TORCH_HOME`) |
 | FaceNet VGGFace2 weights | `~/.cache/torch/checkpoints/` (follows `TORCH_HOME`) |
 | MTCNN weights | inside the installed `facenet_pytorch` package |
-| Inference results | `scores_cache.json` (path set in `[chemins] cache`) |
-| Selection and contact sheet | the output folder (`[chemins] sortie`), with `planche.html`, the `.photo_curator_output` marker and a `.gitignore` |
+| Inference results | `scores_cache.json` (path set in `[paths] cache`) |
+| Selection and contact sheet | the output folder (`[paths] output`), with `contact_sheet.html`, the `.photo_curator_output` marker and a `.gitignore` |
 
 The models together take a few hundred MB. The PyTorch GPU build is by far the largest item, at several GB once unpacked.
 
