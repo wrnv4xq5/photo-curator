@@ -18,6 +18,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -45,9 +46,11 @@ def f(cle, type_, label, aide="", defaut=None, **extra):
 CHAMPS_PERSONNE = [
     f("nom", "text", "Nom", "Tag ajouté au nom des fichiers exportés.", "personne"),
     f("dossier_modeles", "path", "Dossier des portraits de référence",
-      "1 à 3 portraits nets, de face, en solo. Chemin relatif au fichier de config.", "reference_visage"),
+      "1 à 3 portraits nets, de face, en solo. Chemin relatif au fichier de config.", "reference_visage",
+      mode="dossier"),
     f("obligatoire", "bool", "Obligatoire", "Coché = filtre strict ; décoché = simple bonus.", False),
-    f("bonus", "float", "Bonus", "0.05 léger · 0.12 fort · 0.20 quasi prioritaire", 0.0, step=0.01),
+    f("bonus", "float", "Bonus", "Points ajoutés au score si la personne est reconnue.", 0.0, step=0.01,
+      curseur=(0, 0.3), reperes=[[0, "aucun"], [0.05, "léger"], [0.12, "fort"], [0.20, "quasi prioritaire"]]),
     f("seuil", "float", "Seuil personnalisé", "Vide = seuil de reconnaissance global.", None, step=0.01, optionnel=True),
 ]
 
@@ -55,46 +58,61 @@ CHAMPS_ELEMENT = [
     f("nom", "text", "Nom", "Tag ajouté au nom des fichiers exportés.", "element"),
     f("description", "list", "Description CLIP",
       "Une légende en anglais par ligne (moyennées), ex : a photo of the sea", ["a photo of ..."]),
-    f("seuil", "float", "Seuil", "0.22 souple · 0.25 équilibré · 0.28 strict", 0.25, step=0.01),
+    f("seuil", "float", "Seuil", "Score CLIP minimal pour considérer l'élément présent.", 0.25, step=0.005,
+      curseur=(0.15, 0.35), reperes=[[0.22, "souple"], [0.25, "équilibré"], [0.28, "strict"]]),
     f("obligatoire", "bool", "Obligatoire", "Coché = filtre ; décoché = simple bonus.", False),
-    f("bonus", "float", "Bonus", "Points ajoutés si l'élément est détecté (négatif = pénalité).", 0.05, step=0.01),
+    f("bonus", "float", "Bonus", "Points ajoutés si l'élément est détecté (négatif = pénalité).", 0.05, step=0.01,
+      curseur=(-0.15, 0.15), reperes=[[-0.05, "pénalité"], [0, "neutre"], [0.05, "léger"], [0.10, "fort"]]),
 ]
 
 MODES = [["au_moins_un", "Au moins un"], ["tous", "Tous"]]
 
 SCHEMA = [
     {"id": "chemins", "titre": "Dossiers", "champs": [
-        f("source", "path", "Dossier des photos", "Scanné récursivement. Relatif au fichier de config.", "."),
+        f("source", "path", "Dossier des photos", "Scanné récursivement. Relatif au fichier de config.", ".",
+          mode="dossier"),
         f("sortie", "path", "Dossier de sortie",
           "VIDÉ puis recréé à chaque exécution (refusé s'il contient d'autres fichiers). Contient planche.html.",
-          "selection_v2_album"),
-        f("cache", "path", "Fichier de cache", "Gardez le même pour réutiliser les calculs GPU.", "scores_cache.json"),
+          "selection_v2_album", mode="nouveau"),
+        f("cache", "path", "Fichier de cache", "Gardez le même pour réutiliser les calculs GPU.", "scores_cache.json",
+          mode="fichier", ext=".json"),
     ]},
     {"id": "album", "titre": "Album", "champs": [
-        f("cible_photos_total", "int", "Nombre de photos", "~60 petit livre · 120-150 album annuel", 135, min=1),
-        f("guide_par_mois", "int", "Guide par mois", "Rythme souple ; 999 = désactivé (séjour court).", 10, min=0),
+        f("cible_photos_total", "int", "Nombre de photos", "Taille de l'album à produire.", 135, min=1,
+          curseur=(10, 300), reperes=[[60, "petit livre"], [135, "album annuel"]]),
+        f("guide_par_mois", "int", "Guide par mois", "Rythme souple ; 999 = désactivé (séjour court).", 10, min=0,
+          curseur=(0, 40), reperes=[[10, "équilibré"], [999, "désactivé"]]),
         f("penalite_surcharge_mois", "float", "Pénalité de surcharge mensuelle",
-          "0.02 souple · 0.045 équilibré · 0.08 strict", 0.045, step=0.005),
-        f("bonus_mois_creux", "float", "Bonus mois creux", "0 désactivé · 0.03 équilibré · 0.06 fort", 0.03, step=0.01),
-        f("seuil_mois_creux", "int", "Seuil mois creux", "Un mois est « creux » sous ce nombre de photos.", 5, min=0),
+          "Freine les mois qui dépassent le guide.", 0.045, step=0.005,
+          curseur=(0, 0.12), reperes=[[0.02, "souple"], [0.045, "équilibré"], [0.08, "strict"]]),
+        f("bonus_mois_creux", "float", "Bonus mois creux", "Favorise les mois peu représentés.", 0.03, step=0.005,
+          curseur=(0, 0.1), reperes=[[0, "désactivé"], [0.03, "équilibré"], [0.06, "fort"]]),
+        f("seuil_mois_creux", "int", "Seuil mois creux", "Un mois est « creux » sous ce nombre de photos.", 5, min=0,
+          curseur=(0, 20)),
         f("max_ratio_portrait", "float", "Part max de photos verticales",
-          "1.0 aucune contrainte · 0.75 équilibré · 0.5 moitié/moitié", 0.75, step=0.05, min=0, max=1),
+          "Utile pour la mise en page d'un livre photo.", 0.75, step=0.05, min=0, max=1, pourcent=True,
+          curseur=(0, 1), reperes=[[1.0, "aucune contrainte"], [0.75, "équilibré"], [0.5, "moitié/moitié"]]),
     ]},
     {"id": "diversite", "titre": "Diversité", "champs": [
         f("seuil_evenement_heures", "float", "Durée d'un événement (heures)",
-          "1 événements courts · 2 équilibré · 4 journées entières", 2.0, step=0.5),
+          "Photos plus proches que ça = même événement.", 2.0, step=0.5, unite="h",
+          curseur=(0.5, 12), reperes=[[1, "événements courts"], [2, "équilibré"], [4, "journées entières"]]),
         f("ecart_minutes_min", "float", "Écart minimum entre photos (minutes)",
-          "2 souple · 10 équilibré · 30 strict", 10.0, step=1),
+          "Évite les rafales.", 10.0, step=1, unite="min",
+          curseur=(0, 60), reperes=[[2, "souple"], [10, "équilibré"], [30, "strict"]]),
         f("seuil_similarite_clip", "float", "Seuil anti-doublon CLIP",
-          "0.90 souple · 0.85 équilibré · 0.80 strict", 0.85, step=0.01),
+          "Plus bas = plus strict (rejette plus de photos ressemblantes).", 0.85, step=0.01,
+          curseur=(0.7, 1), reperes=[[0.90, "souple"], [0.85, "équilibré"], [0.80, "strict"]]),
     ]},
     {"id": "score", "titre": "Score", "champs": [
-        f("poids_esthetique", "float", "Poids esthétique (CLIP-IQA+)", "", 0.45, step=0.05),
-        f("poids_nettete_visage", "float", "Poids netteté du visage", "", 0.25, step=0.05),
-        f("poids_cadrage_yeux", "float", "Poids cadrage / yeux", "", 0.15, step=0.05),
-        f("poids_ambiance", "float", "Poids ambiance (prompts CLIP)", "", 0.15, step=0.05),
-        f("bonus_groupe", "float", "Bonus photo de groupe", "0 neutre · 0.04 équilibré · 0.08 fort", 0.04, step=0.01),
-        f("bonus_mode_portrait", "float", "Bonus mode Portrait", "Fichiers dont le nom contient le marqueur.", 0.03, step=0.01),
+        f("poids_esthetique", "float", "Poids esthétique (CLIP-IQA+)", "", 0.45, step=0.01, curseur=(0, 1), poids=True),
+        f("poids_nettete_visage", "float", "Poids netteté du visage", "", 0.25, step=0.01, curseur=(0, 1), poids=True),
+        f("poids_cadrage_yeux", "float", "Poids cadrage / yeux", "", 0.15, step=0.01, curseur=(0, 1), poids=True),
+        f("poids_ambiance", "float", "Poids ambiance (prompts CLIP)", "", 0.15, step=0.01, curseur=(0, 1), poids=True),
+        f("bonus_groupe", "float", "Bonus photo de groupe", "", 0.04, step=0.01,
+          curseur=(0, 0.15), reperes=[[0, "neutre"], [0.04, "équilibré"], [0.08, "fort"]]),
+        f("bonus_mode_portrait", "float", "Bonus mode Portrait", "Fichiers dont le nom contient le marqueur.", 0.03,
+          step=0.01, curseur=(0, 0.15)),
         f("marqueur_mode_portrait", "text", "Marqueur mode Portrait", "", ".PORTRAIT"),
     ]},
     {"id": "score.ambiance", "titre": "Ambiance (prompts CLIP)", "champs": [
@@ -114,9 +132,11 @@ SCHEMA = [
     {"id": "reconnaissance_visages", "titre": "Reconnaissance de visages", "interrupteur": "activer", "champs": [
         f("activer", "bool", "Activer", "Désactivé : les poids visage sont redistribués.", True),
         f("seuil_reconnaissance", "float", "Seuil de reconnaissance",
-          "0.52 souple · 0.60 équilibré · 0.68 strict", 0.60, step=0.01),
+          "Similarité minimale avec les portraits de référence.", 0.60, step=0.01,
+          curseur=(0.4, 0.8), reperes=[[0.52, "souple"], [0.60, "équilibré"], [0.68, "strict"]]),
         f("taille_min_visage", "float", "Taille minimale du visage",
-          "Fraction de l'image : 0.002 souple · 0.004 équilibré · 0.01 strict", 0.004, step=0.001),
+          "Fraction de l'image ; les visages plus petits sont ignorés.", 0.004, step=0.001,
+          curseur=(0, 0.02), reperes=[[0.002, "souple"], [0.004, "équilibré"], [0.01, "strict"]]),
         f("exclure_visages", "bool", "Exclure les photos avec visages",
           "Coché = garde uniquement les photos sans visage (plus grand que la taille minimale).", False),
         f("mode_obligatoires", "choice", "Personnes obligatoires", "Si plusieurs sont obligatoires.",
@@ -135,16 +155,18 @@ SCHEMA = [
         f("suffixes_ignores", "list", "Suffixes ignorés", "Fins de nom de fichier, une par ligne.", [".PORTRAIT.ORIGINAL.jpg"]),
     ]},
     {"id": "modeles", "titre": "Modèles", "avance": True, "champs": [
-        f("device", "text", "Device", "auto, cuda, mps ou cpu", "auto"),
+        f("device", "choice", "Device", "auto choisit le GPU s'il est disponible.", "auto",
+          options=[["auto", "auto"], ["cuda", "cuda (NVIDIA / AMD ROCm)"], ["mps", "mps (Apple)"], ["cpu", "cpu"]]),
         f("clip_modele", "text", "Modèle CLIP", "[CACHE] changer de modèle impose un nouveau cache.", "ViT-B/32"),
         f("metrique_esthetique", "text", "Métrique esthétique", "[CACHE] métrique pyiqa.", "clipiqa+"),
         f("max_dim_eval", "int", "Taille d'évaluation esthétique (px)", "[CACHE]", 768, min=64),
         f("max_dim_detection_visages", "int", "Taille de détection des visages (px)", "[CACHE]", 1024, min=64),
         f("sauvegarde_cache_toutes_les", "int", "Sauvegarde du cache toutes les N photos", "", 50, min=1),
         f("taille_lot", "int", "Taille des lots GPU",
-          "Photos traitées ensemble. 16 par défaut ; réduire si la mémoire GPU/RAM manque.", 16, min=1),
+          "Photos traitées ensemble. 16 par défaut ; réduire si la mémoire GPU/RAM manque.", 16, min=1,
+          curseur=(1, 64)),
         f("threads_chargement", "int", "Threads de chargement",
-          "Décodage des photos en parallèle de l'inférence.", 4, min=1),
+          "Décodage des photos en parallèle de l'inférence.", 4, min=1, curseur=(1, 16)),
     ]},
     {"id": "analyse_visage", "titre": "Analyse de visage (constantes)", "avance": True,
      "aide": "[CACHE] Sauf les 3 derniers, ces réglages n'affectent que les photos pas encore en cache.", "champs": [
@@ -202,6 +224,10 @@ def obtenir(d: dict, chemin: str) -> dict:
     return d if isinstance(d, dict) else {}
 
 
+def texte_reperes(ch: dict) -> str:
+    return " · ".join(f"{v} {nom}" for v, nom in ch.get("reperes", []))
+
+
 def ecrire_champs(lignes: list[str], valeurs: dict, champs: list[dict]):
     for ch in champs:
         if ch["type"] == "tables":
@@ -211,8 +237,9 @@ def ecrire_champs(lignes: list[str], valeurs: dict, champs: list[dict]):
             continue
         if ch["cle"] == "description" and isinstance(v, list) and len(v) == 1:
             v = v[0]
-        if ch["aide"]:
-            lignes.append(f"# {ch['aide']}")
+        commentaire = " ".join(filter(None, [ch["aide"], texte_reperes(ch)]))
+        if commentaire:
+            lignes.append(f"# {commentaire}")
         lignes.append(f"{ch['cle']} = {valeur_toml(v, ch['type'])}")
     connues = {ch["cle"] for ch in champs}
     for k, v in valeurs.items():  # clés inconnues : conservées telles quelles
@@ -342,6 +369,119 @@ def ouvrir_dans_explorateur(p: Path):
 
 
 # ==============================================================================
+# EXPLORATEUR DE DOSSIERS (sélection d'un chemin sans le taper)
+# ==============================================================================
+
+EXTENSIONS_PHOTOS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff"}
+MAX_ENTREES = 2000
+
+
+def valeur_chemin(cible: Path, base: Path | None) -> str:
+    """Chemin tel qu'il sera écrit dans le profil : relatif s'il est sous `base`, absolu sinon."""
+    if base is not None:
+        try:
+            rel = cible.relative_to(base)
+            return rel.as_posix() or "."
+        except ValueError:
+            pass
+    return str(cible)
+
+
+def raccourcis(base: Path | None) -> list[dict]:
+    maison = Path.home()
+    res = []
+    if base is not None:
+        res.append({"nom": "Dossier du profil", "chemin": str(base)})
+    res.append({"nom": "Dossier personnel", "chemin": str(maison)})
+    for nom in ("Pictures", "Images", "Photos", "Bilder", "Desktop", "Bureau", "Documents"):
+        d = maison / nom
+        if d.is_dir():
+            res.append({"nom": nom, "chemin": str(d)})
+    if sys.platform.startswith("win"):
+        for lettre in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            if os.path.exists(f"{lettre}:\\"):
+                res.append({"nom": f"Lecteur {lettre}:", "chemin": f"{lettre}:\\"})
+    else:
+        utilisateur = maison.name
+        for d in (Path("/media") / utilisateur, Path("/run/media") / utilisateur, Path("/Volumes"), Path("/mnt")):
+            if d.is_dir():
+                res.append({"nom": str(d), "chemin": str(d)})
+        res.append({"nom": "Racine /", "chemin": "/"})
+    return res
+
+
+def compter_photos(racine: Path, limite_s: float = 1.5) -> tuple[int, bool]:
+    """Photos sous `racine` (sous-dossiers inclus), comptées pendant au plus `limite_s` secondes."""
+    fin = time.monotonic() + limite_s
+    n = 0
+    for dossier, sous, fichiers in os.walk(racine):
+        sous[:] = [d for d in sous if not d.startswith(".") and d not in DOSSIERS_IGNORES]
+        n += sum(1 for f in fichiers if os.path.splitext(f)[1].lower() in EXTENSIONS_PHOTOS)
+        if time.monotonic() > fin:
+            return n, False
+    return n, True
+
+
+def etat_chemin(chemin: str, profil: str = "") -> dict:
+    """Ce que désigne un chemin du formulaire : existe-t-il, et combien de photos contient-il ?"""
+    base = resoudre(profil).parent if profil else Path.home()
+    p = resoudre_chemin(base, chemin) if chemin.strip() else base
+    res = {"chemin": str(p), "existe": p.exists(), "dossier": p.is_dir(), "photos": None, "complet": True}
+    if p.is_dir():
+        res["photos"], res["complet"] = compter_photos(p)
+    return res
+
+
+def parcourir(chemin: str, profil: str = "", ext: str = "", caches: bool = False) -> dict:
+    """Contenu d'un dossier pour l'explorateur de l'interface.
+
+    `chemin` peut être relatif au profil (valeur du formulaire) ou absolu ; s'il n'existe
+    pas encore, on remonte au premier parent existant.
+    """
+    base = resoudre(profil).parent if profil else None
+    depart = base or Path.home()
+    p = resoudre_chemin(depart, chemin) if chemin.strip() else depart
+    nom = ""
+    if p.is_file():
+        p, nom = p.parent, p.name
+    elif not p.exists():
+        nom = p.name
+        while not p.is_dir() and p != p.parent:
+            p = p.parent
+    dossiers, fichiers, photos = [], [], 0
+    extensions = {e.strip().lower() for e in ext.split(",") if e.strip()}
+    try:
+        entrees = sorted(os.scandir(p), key=lambda e: e.name.lower())
+    except OSError as e:
+        raise ValueError(f"Lecture impossible : {p} ({e.strerror or e})") from e
+    for e in entrees[:MAX_ENTREES * 5]:
+        if not caches and e.name.startswith("."):
+            continue
+        try:
+            if e.is_dir():
+                if e.name not in DOSSIERS_IGNORES or caches:
+                    dossiers.append(e.name)
+            elif e.is_file():
+                suffixe = os.path.splitext(e.name)[1].lower()
+                if suffixe in EXTENSIONS_PHOTOS:
+                    photos += 1
+                if ext == "*" or suffixe in extensions:
+                    fichiers.append(e.name)
+        except OSError:
+            continue
+    segments = []
+    for i in range(len(p.parts)):
+        segments.append({"nom": p.parts[i], "chemin": str(Path(*p.parts[:i + 1]))})
+    return {
+        "dossier": str(p), "parent": str(p.parent) if p.parent != p else None,
+        "valeur": valeur_chemin(p, base), "nom": nom, "segments": segments,
+        "dossiers": dossiers[:MAX_ENTREES], "fichiers": fichiers[:MAX_ENTREES], "photos": photos,
+        "tronque": len(dossiers) > MAX_ENTREES or len(fichiers) > MAX_ENTREES,
+        "raccourcis": raccourcis(base),
+    }
+
+
+# ==============================================================================
 # SERVEUR HTTP
 # ==============================================================================
 
@@ -392,6 +532,11 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 donnees = lire_toml(p)
                 self._json({"chemin": afficher(p), "donnees": donnees, "herite": a_un_heritage(p),
                             "genere": texte.startswith(ENTETE)})
+            elif url.path == "/api/parcourir":
+                self._json(parcourir(q.get("chemin", ""), q.get("profil", ""), q.get("ext", ""),
+                                     q.get("caches") == "1"))
+            elif url.path == "/api/etat_chemin":
+                self._json(etat_chemin(q.get("chemin", ""), q.get("profil", "")))
             elif url.path == "/api/journal":
                 self._json(EXECUTION.journal(int(q.get("depuis", "0"))))
             else:
@@ -427,6 +572,13 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 r = subprocess.run([py, "-c", code], capture_output=True, text=True, timeout=180, cwd=DOSSIER)
                 sortie = (r.stdout + r.stderr).strip().splitlines()
                 self._json({"ok": r.returncode == 0, "message": sortie[-1] if sortie else f"code {r.returncode}"})
+            elif url.path == "/api/creer_dossier":
+                parent = Path(corps["parent"])
+                nom = str(corps.get("nom", "")).strip()
+                if not parent.is_absolute() or not nom or nom in (".", "..") or any(c in nom for c in "/\\"):
+                    raise ValueError("Nom de dossier invalide.")
+                (parent / nom).mkdir()
+                self._json({"ok": True, "chemin": str(parent / nom)})
             elif url.path == "/api/arreter":
                 EXECUTION.arreter()
                 self._json({"ok": True})
