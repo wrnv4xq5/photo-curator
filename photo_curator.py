@@ -555,10 +555,12 @@ class Progress:
     activity ("loading models", "faces 5/16"…).
     """
 
-    def __init__(self, total: int, title: str, interval_s: float = 2.0, heartbeat_s: float = 0.5):
+    def __init__(self, total: int, title: str, interval_s: float = 2.0, heartbeat_s: float = 0.5,
+                 chunk: int = 1):
         self.total, self.n, self.title = total, 0, title
-        self.start = self.last = time.monotonic()
+        self.start = self.last = self.last_advance = time.monotonic()
         self.work_start: float | None = None  # first photo analysed: the ETA ignores model loading
+        self.chunk = max(1, chunk)            # photos that may finish together (a batch)
         self.interval = interval_s
         self.activity = ""
         self._lock = threading.RLock()
@@ -587,12 +589,26 @@ class Progress:
         now = self.last = time.monotonic()
         parts = [f"[{self.n}/{self.total}] {100 * self.n / max(1, self.total):3.0f} %",
                  f"elapsed {_duration(now - self.start)}"]
-        if self.n and self.work_start is not None and self.n < self.total:
-            rate = (now - self.work_start) / self.n
-            parts.append(f"~{_duration(rate * (self.total - self.n))} left")
+        left = self.time_left(now)
+        if left is not None and self.n < self.total:
+            parts.append(f"~{_duration(left)} left")
         if self.activity and self.n < self.total:
             parts.append(self.activity)
         print(" | ".join(parts), flush=True)
+
+    def time_left(self, now: float) -> float | None:
+        """Seconds left, from the pace of the photos already finished.
+
+        Between two finished photos the estimate counts down instead of growing
+        (the work in progress is not "lost" time), but never below what the
+        photos after the current batch will take.
+        """
+        if not self.n or self.work_start is None:
+            return None
+        per_photo = max(0.0, self.last_advance - self.work_start) / self.n
+        remaining = self.total - self.n
+        counting_down = per_photo * remaining - (now - self.last_advance)
+        return max(counting_down, per_photo * max(0, remaining - self.chunk))
 
     def status(self, activity: str):
         """What is being done right now (shown next to the bar / in the progress lines)."""
@@ -604,8 +620,11 @@ class Progress:
                 self._bar.set_postfix_str(activity, refresh=False)
 
     def advance(self, k: int = 1):
+        if k <= 0:
+            return
         with self._lock:
             self.n += k
+            self.last_advance = time.monotonic()
             if self._bar is not None:
                 self._bar.update(k)
             elif self.n >= self.total or time.monotonic() - self.last >= self.interval:
@@ -913,7 +932,10 @@ def _robust_compute(name: str, items: list, compute_batch: Callable[[list], list
     """Compute a batch in one go; on failure, fall back to one image at a time to isolate the culprit."""
     try:
         return compute_batch([img for _p, _e, img in items])
-    except Exception:
+    except Exception as e:
+        if len(items) > 1:
+            report(f"{name}: the batch of {len(items)} photos failed ({str(e).splitlines()[0][:120] if str(e) else type(e).__name__}), "
+                   f"retrying photo by photo (slower; lower batch_size if this repeats)")
         results = []
         for p, _e, img in items:
             try:
@@ -925,31 +947,21 @@ def _robust_compute(name: str, items: list, compute_batch: Callable[[list], list
 
 
 def process_batch(loaded: list[tuple[Path, dict, Image.Image]], engine: Engine, cfg: Config, report,
-                  status: Callable[[str], None] = lambda _a: None) -> None:
+                  status: Callable[[str], None] = lambda _a: None,
+                  done: Callable[[int], None] = lambda _k: None) -> None:
     """Fill in place the entries of a batch of already decoded images.
 
-    `status` is told what is running ("aesthetic score", "CLIP", "faces 3/16")
-    so the progress display stays alive during long batches.
+    The aesthetic score and CLIP run on the whole batch; faces run photo by
+    photo, last. `status` is told what is running ("CLIP", "faces 3/16") and
+    `done(k)` when k photos are finished, so the progress counter moves photo
+    by photo during the face step instead of jumping at the end of the batch.
     """
-    def faces_one_by_one(imgs):
-        out = []
-        for i, img in enumerate(imgs, start=1):
-            status(f"faces {i}/{len(imgs)}")
-            out.append(engine.analyze_faces(img))
-        return out
-
     steps = [
         ("aesthetic score", lambda e: "score" not in e, engine.aesthetic_scores,
          lambda e, r: e.__setitem__("score", round(r, 5))),
         ("CLIP", lambda e: "clip_emb" not in e, engine.image_embeddings,
          lambda e, r: e.__setitem__("clip_emb", [round(x, 4) for x in r])),
     ]
-    if cfg.faces_enabled:
-        # Faces disabled: `face_details` is not written, it will be computed if
-        # recognition is turned back on later.
-        steps.append(("faces", lambda e: "face_details" not in e,
-                      faces_one_by_one,
-                      lambda e, r: e.__setitem__("face_details", r)))
     for name, needed, compute, store in steps:
         selection = [c for c in loaded if needed(c[1])]
         if not selection:
@@ -958,6 +970,18 @@ def process_batch(loaded: list[tuple[Path, dict, Image.Image]], engine: Engine, 
         for (_p, entry, _img), result in zip(selection, _robust_compute(name, selection, compute, report)):
             if result is not None:
                 store(entry, result)
+
+    # Faces disabled: `face_details` is not written, it will be computed if
+    # recognition is turned back on later.
+    faces = [c for c in loaded if "face_details" not in c[1]] if cfg.faces_enabled else []
+    done(len(loaded) - len(faces))
+    for i, (p, entry, img) in enumerate(faces, start=1):
+        status(f"faces {i}/{len(faces)}")
+        try:
+            entry["face_details"] = engine.analyze_faces(img)
+        except Exception as e:
+            report(f"Error (faces) on {p.name}: {e}")
+        done(1)
 
 
 def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callable[[], Engine]) -> None:
@@ -990,7 +1014,7 @@ def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callabl
     engine = get_engine()
     t = cfg.batch_size
     batches = [to_compute[i:i + t] for i in range(0, len(to_compute), t)]
-    prog = Progress(len(to_compute), "Analysing photos")
+    prog = Progress(len(to_compute), "Analysing photos", chunk=t)
     since_save = 0
     previous_report = getattr(engine, "report", None)
     try:
@@ -1016,10 +1040,15 @@ def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callabl
                         loaded.append((p, entry, fut.result()))
                     except Exception as e:
                         prog.write(f"Error on {p.name}: {e}")
+                finished = [0]
+
+                def done(k):
+                    finished[0] += k
+                    prog.advance(k)
                 if loaded:
-                    process_batch(loaded, engine, cfg, prog.write, prog.status)
+                    process_batch(loaded, engine, cfg, prog.write, prog.status, done)
                 del loaded
-                prog.advance(len(batch))
+                prog.advance(len(batch) - finished[0])  # unreadable photos count as processed
                 since_save += len(batch)
                 if since_save >= cfg.cache_save_every:
                     save_cache(cfg.cache, cache)

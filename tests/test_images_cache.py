@@ -358,3 +358,43 @@ def test_entry_without_date_source_refreshed(tmp_path):
     entry = {"timestamp": "2030-01-01T00:00:00", "month": "2030-01", "orientation": 1, "score": 0.7}
     pc.fill_metadata(path, entry)
     assert entry["month"] == "2024-05" and entry["date_source"] == "name" and entry["score"] == 0.7
+
+
+def test_eta_counts_down_inside_a_batch(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(pc.time, "monotonic", lambda: clock[0])
+    prog = pc.Progress(64, "Test", interval_s=1e9, heartbeat_s=60, chunk=16)
+    prog.status("CLIP")
+    clock[0] = 32.0
+    prog.advance(16)                       # 2 s per photo, 48 photos left
+    assert prog.time_left(32.0) == 96.0
+    assert prog.time_left(42.0) == 86.0    # counts down while the next batch runs
+    assert prog.time_left(200.0) == 64.0   # a slow batch: never below the batches after it
+    prog.close()
+
+
+def test_progress_moves_photo_by_photo_during_faces(cfg, tmp_path):
+    if not cfg.faces_enabled:
+        pytest.skip("faces disabled in the test config")
+    images = [save_jpeg(tmp_path / "photos" / f"{i}.jpg") for i in range(4)]
+    seen = []
+    original = pc.Progress.advance
+    pc.Progress.advance = lambda self, k=1: (seen.append(k), original(self, k))
+    try:
+        pc.fill_cache(images, {}, cfg, FakeEngine)
+    finally:
+        pc.Progress.advance = original
+    assert [k for k in seen if k] == [1, 1, 1, 1]
+
+
+def test_batch_failure_is_reported_then_retried_one_by_one():
+    messages = []
+
+    def compute(imgs):
+        if len(imgs) > 1:
+            raise RuntimeError("CUDA out of memory\ndetails")
+        return [1.0]
+    items = [(pc.Path(f"{i}.jpg"), {}, None) for i in range(3)]
+    assert pc._robust_compute("CLIP", items, compute, messages.append) == [1.0, 1.0, 1.0]
+    assert messages == ["CLIP: the batch of 3 photos failed (CUDA out of memory), "
+                        "retrying photo by photo (slower; lower batch_size if this repeats)"]
