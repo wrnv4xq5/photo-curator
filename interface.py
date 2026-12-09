@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -92,6 +93,8 @@ SCHEMA = [
         f("sparse_month_threshold", "int", 5, min=0, slider=(0, 20)),
         f("max_portrait_ratio", "float", 0.75, step=0.05, min=0, max=1, percent=True, slider=(0, 1),
           presets=[[1.0, "no_constraint"], [0.75, "balanced"], [0.5, "half_half"]]),
+        f("always_include", "list", []),
+        f("never_include", "list", []),
     ]},
     {"id": "diversity", "fields": [
         f("event_gap_hours", "float", 2.0, step=0.5, unit="h", slider=(0.5, 12),
@@ -281,9 +284,13 @@ class Run:
             self.lines = ["$ " + " ".join(command)]
             self.code = None
             env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+            # Windows: a separate process group lets stop() send CTRL_BREAK, which the
+            # script catches (TerminateProcess would kill it before it saves its cache).
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform.startswith("win") else 0
             self.proc = subprocess.Popen(
                 command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
+                creationflags=flags,
             )
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
 
@@ -296,9 +303,22 @@ class Run:
             self.code = code
             self.lines.append(f"[finished, code {code}]")
 
-    def stop(self):
-        if self.running():
-            self.proc.terminate()
+    def stop(self, grace_s: float = 20.0):
+        """Ask the script to stop (it saves its cache first); kill it if it does not within `grace_s`."""
+        proc = self.proc
+        if proc is None or proc.poll() is not None:
+            return
+        if sys.platform.startswith("win"):
+            proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
+        else:
+            proc.terminate()  # SIGTERM, handled by photo_curator.py
+
+        def kill_if_stuck():
+            try:
+                proc.wait(grace_s)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        threading.Thread(target=kill_if_stuck, daemon=True).start()
 
     def log(self, since: int) -> dict:
         with self.lock:

@@ -21,9 +21,9 @@ def test_open_image_straightens(tmp_path):
 
 
 def test_metadata_orientation_and_portrait(tmp_path):
-    _, o, portrait = pc.read_metadata(save_jpeg(tmp_path / "a.jpg", size=(60, 40), orientation=6))
+    _, o, portrait, _ = pc.read_metadata(save_jpeg(tmp_path / "a.jpg", size=(60, 40), orientation=6))
     assert (o, portrait) == (6, True)
-    _, o, portrait = pc.read_metadata(save_jpeg(tmp_path / "b.jpg", size=(60, 40)))
+    _, o, portrait, _ = pc.read_metadata(save_jpeg(tmp_path / "b.jpg", size=(60, 40)))
     assert (o, portrait) == (1, False)
 
 
@@ -47,7 +47,8 @@ def test_old_rotated_entry_recomputed(tmp_path):
     entry = {"timestamp": "2030-01-01T00:00:00", "month": "2030-01", "score": 0.7,
              "clip_emb": [1.0], "face_details": [], "is_portrait": False}
     pc.fill_metadata(path, entry)
-    assert entry == {"timestamp": "2024-05-06T07:08:09", "month": "2024-05", "orientation": 6, "is_portrait": True}
+    assert entry == {"timestamp": "2024-05-06T07:08:09", "month": "2024-05", "orientation": 6, "is_portrait": True,
+                     "date_source": "exif"}
 
 
 def test_old_upright_entry_kept(tmp_path):
@@ -61,7 +62,8 @@ def test_old_upright_entry_kept(tmp_path):
 
 def test_recent_entry_untouched(tmp_path):
     path = save_jpeg(tmp_path / "a.jpg", orientation=6, date_original="2024:05:06 07:08:09")
-    entry = {"timestamp": "2020-01-01T00:00:00", "month": "2020-01", "orientation": 6, "score": 0.7}
+    entry = {"timestamp": "2020-01-01T00:00:00", "month": "2020-01", "orientation": 6, "score": 0.7,
+             "date_source": "exif"}
     pc.fill_metadata(path, entry)
     assert entry["timestamp"].startswith("2020") and entry["score"] == 0.7
 
@@ -110,26 +112,26 @@ def test_fill_cache_in_batches(cfg, tmp_path):
     cache = {}
     pc.fill_cache(images + [trapped], cache, cfg, lambda: engine)
 
-    assert engine.batches[:3] == [2, 2, 2]                # batched processing
-    assert cache["0.jpg"]["score"] == pytest.approx(0.4)  # straightened image: 40 px wide
-    assert cache["1.jpg"]["score"] == pytest.approx(0.6)
-    assert all(pc.entry_complete(cache[f"{i}.jpg"], cfg) for i in range(5))
+    assert engine.batches[:3] == [2, 2, 2]                       # batched processing
+    assert cache["photos/0.jpg"]["score"] == pytest.approx(0.4)  # straightened image: 40 px wide
+    assert cache["photos/1.jpg"]["score"] == pytest.approx(0.6)
+    assert all(pc.entry_complete(cache[f"photos/{i}.jpg"], cfg) for i in range(5))
     # The faulty image is isolated without failing its batch.
-    assert "score" not in cache["trap.jpg"] and not pc.entry_complete(cache["trap.jpg"], cfg)
-    assert json.loads(cfg.cache.read_text(encoding="utf-8")) == cache
+    assert "score" not in cache["photos/trap.jpg"] and not pc.entry_complete(cache["photos/trap.jpg"], cfg)
+    assert pc.load_cache(cfg.cache) == cache
 
 
 def test_fill_cache_nothing_to_do(cfg, tmp_path):
     path = save_jpeg(tmp_path / "photos" / "a.jpg")
     entry = {"timestamp": "2024-01-01T00:00:00", "month": "2024-01", "orientation": 1, "score": 0.5,
-             "clip_emb": [1.0], "is_portrait": False, "face_details": []}
-    cache = {"a.jpg": dict(entry)}
+             "clip_emb": [1.0], "is_portrait": False, "face_details": [], "date_source": "exif"}
+    cache = {"photos/a.jpg": dict(entry)}
 
     def forbidden():
         raise AssertionError("no model must be loaded")
 
     pc.fill_cache([path], cache, cfg, forbidden)
-    assert cache["a.jpg"] == entry
+    assert cache["photos/a.jpg"] == entry
 
 
 def test_unreadable_file_skipped(cfg, tmp_path, capsys):
@@ -142,12 +144,66 @@ def test_unreadable_file_skipped(cfg, tmp_path, capsys):
 
 
 def test_progress_without_terminal(capsys):
-    prog = pc.Progress(3, "Test", interval_s=0)
+    prog = pc.Progress(3, "Test", interval_s=0, heartbeat_s=60)
+    prog.status("CLIP")
     prog.advance(2)
     prog.advance(1)
     prog.close()
     out = capsys.readouterr().out
-    assert "Test: 3 photo(s) to process" in out and "[3/3] 100 %" in out and "left" in out
+    assert "Test: 3 photo(s) to process" in out
+    assert "[2/3]  67 % | elapsed 0min00 | ~0min00 left | CLIP" in out
+    assert "[3/3] 100 % | elapsed" in out and out.rstrip().endswith("elapsed 0min00")  # done: no ETA, no activity
+
+
+def test_progress_heartbeat_while_nothing_finishes(capsys):
+    import time
+    prog = pc.Progress(10, "Test", interval_s=0.05, heartbeat_s=0.02)
+    prog.status("loading models")
+    time.sleep(0.3)
+    prog.close()
+    lines = capsys.readouterr().out.splitlines()
+    beats = [l for l in lines if l.startswith("[0/10]")]
+    assert len(beats) >= 3 and beats[-1].endswith("| loading models")
+    assert all("left" not in l for l in beats)  # no ETA before the first photo
+
+
+def test_eta_ignores_model_loading(monkeypatch, capsys):
+    clock = [1000.0]
+    monkeypatch.setattr(pc.time, "monotonic", lambda: clock[0])
+    prog = pc.Progress(4, "Test", interval_s=0, heartbeat_s=60)
+    prog.status("loading models")
+    clock[0] += 300                    # 5 min of model download
+    prog.status("CLIP")
+    clock[0] += 10                     # then 10 s per photo
+    prog.advance(1)
+    prog.close()
+    assert "[1/4]  25 % | elapsed 5min10 | ~0min30 left | CLIP" in capsys.readouterr().out
+
+
+def test_fill_cache_reports_activity(cfg, tmp_path):
+    images = [save_jpeg(tmp_path / "photos" / f"{i}.jpg") for i in range(3)]
+
+    class Engine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.loaded, self.report = None, print
+
+        def preload(self, aesthetic, clip, faces):
+            self.loaded = (aesthetic, clip, faces)
+
+    statuses = []
+    original = pc.Progress.status
+    engine = Engine()
+    pc.Progress.status = lambda self, a: (statuses.append(a), original(self, a))
+    try:
+        pc.fill_cache(images, {}, cfg, lambda: engine)
+    finally:
+        pc.Progress.status = original
+    assert engine.loaded == (True, True, cfg.faces_enabled)
+    assert statuses[0] == "loading models" and "aesthetic score" in statuses and "CLIP" in statuses
+    if cfg.faces_enabled:
+        assert "faces 3/3" in statuses
+    assert engine.report is print  # restored after the run
 
 
 # --- Export & contact sheet ---------------------------------------------------------
@@ -213,3 +269,92 @@ def test_sheet_thumbnail(tmp_path):
     assert img.size == (pc.THUMB_SIZE // 2, pc.THUMB_SIZE)   # straightened and downscaled
     (tmp_path / "bad.jpg").write_text("not an image")
     assert pc.sheet_thumbnail(tmp_path / "bad.jpg") is None
+
+
+# --- Cache keys, format and safety -----------------------------------------------------
+
+def test_same_name_in_two_folders(cfg, tmp_path):
+    for year in ("2023", "2024"):
+        (tmp_path / "photos" / year).mkdir()
+    save_jpeg(tmp_path / "photos/2023/IMG_0001.jpg", size=(60, 40), date_original="2023:06:01 10:00:00")
+    save_jpeg(tmp_path / "photos/2024/IMG_0001.jpg", size=(90, 40), date_original="2024:08:01 10:00:00")
+    cache = {}
+    pc.fill_cache(pc.list_images(cfg), cache, cfg, lambda: FakeEngine())
+    assert cache["photos/2023/IMG_0001.jpg"]["timestamp"].startswith("2023")
+    assert cache["photos/2024/IMG_0001.jpg"]["timestamp"].startswith("2024")
+    assert cache["photos/2023/IMG_0001.jpg"]["score"] == pytest.approx(0.6)
+    assert cache["photos/2024/IMG_0001.jpg"]["score"] == pytest.approx(0.9)
+
+
+def test_old_name_keys_migrated(cfg, tmp_path):
+    (tmp_path / "photos" / "a").mkdir()
+    (tmp_path / "photos" / "b").mkdir()
+    unique = save_jpeg(tmp_path / "photos/a/unique.jpg")
+    twins = [save_jpeg(tmp_path / f"photos/{d}/twin.jpg") for d in "ab"]
+    cache = {"unique.jpg": {"score": 0.5}, "twin.jpg": {"score": 0.7}, "elsewhere.jpg": {"score": 0.1}}
+    assert pc.migrate_cache_keys(cache, [unique, *twins], cfg) == 1
+    # Unique name: moved. Shared name: cannot be attributed, dropped. Other photos: untouched.
+    assert cache == {"photos/a/unique.jpg": {"score": 0.5}, "elsewhere.jpg": {"score": 0.1}}
+
+
+def test_cache_compact_format(tmp_path):
+    path = tmp_path / "cache.json"
+    emb = [0.0123, -0.0456, 0.5, 1.0]
+    cache = {"a.jpg": {"score": 0.5, "clip_emb": emb, "face_details": [{"emb": emb, "area": 0.1}]}}
+    pc.save_cache(path, cache)
+    text = path.read_text(encoding="utf-8")
+    assert '"clip_emb":"f16:' in text and "\n" not in text
+    back = pc.load_cache(path)
+    assert back["a.jpg"]["clip_emb"] == pytest.approx(emb, abs=1e-3)
+    assert back["a.jpg"]["face_details"][0]["emb"] == pytest.approx(emb, abs=1e-3)
+    assert cache["a.jpg"]["clip_emb"] == emb  # the cache in memory is not modified
+
+
+def test_cache_with_float_lists_still_read(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(json.dumps({"a.jpg": {"clip_emb": [0.1, 0.2]}}), encoding="utf-8")
+    assert pc.load_cache(path) == {"a.jpg": {"clip_emb": [0.1, 0.2]}}
+
+
+def test_corrupt_cache_kept_as_backup(tmp_path, capsys):
+    path = tmp_path / "cache.json"
+    path.write_text('{"a.jpg": {"score"', encoding="utf-8")
+    assert pc.load_cache(path) == {}
+    assert not path.exists() and (tmp_path / "cache.json.bak").read_text() == '{"a.jpg": {"score"'
+    assert "cache.json.bak" in capsys.readouterr().out
+
+
+# --- Dates from file names ------------------------------------------------------------
+
+@pytest.mark.parametrize("name, expected", [
+    ("PXL_20240512_153012345", (datetime(2024, 5, 12, 15, 30, 12), True)),
+    ("IMG_20240512_153012", (datetime(2024, 5, 12, 15, 30, 12), True)),
+    ("Screenshot_2024-05-12-15-30-12", (datetime(2024, 5, 12, 15, 30, 12), True)),
+    ("2024-05-12 15.30.12", (datetime(2024, 5, 12, 15, 30, 12), True)),
+    ("IMG-20240512-WA0001", (datetime(2024, 5, 12), False)),
+    ("IMG_1234", None),
+    ("DSC_2013", None),
+    ("scan_20241399", None),        # not a valid date
+    ("photo_123420240512", None),   # digits glued to the date
+])
+def test_date_from_name(name, expected):
+    assert pc.date_from_name(name) == expected
+
+
+def test_metadata_date_from_name(tmp_path):
+    path = save_jpeg(tmp_path / "IMG-20240512-WA0001.jpg")
+    os.utime(path, (1_700_000_000, 1_700_000_000))  # file copied later
+    dt, _, _, source = pc.read_metadata(path)
+    assert (dt, source) == (datetime(2024, 5, 12, 12), "name")
+    same_day = datetime(2024, 5, 12, 18, 45).timestamp()
+    os.utime(path, (same_day, same_day))             # file date of the same day: its time is kept
+    assert pc.read_metadata(path)[0] == datetime(2024, 5, 12, 18, 45)
+    assert pc.read_metadata(save_jpeg(tmp_path / "x.jpg"))[3] == "file"
+    assert pc.read_metadata(save_jpeg(tmp_path / "y.jpg", date_original="2020:01:02 03:04:05"))[3] == "exif"
+
+
+def test_entry_without_date_source_refreshed(tmp_path):
+    path = save_jpeg(tmp_path / "IMG-20240512-WA0001.jpg")
+    entry = {"timestamp": "2030-01-01T00:00:00", "month": "2030-01", "orientation": 1, "score": 0.7}
+    pc.fill_metadata(path, entry)
+    assert entry["month"] == "2024-05" and entry["date_source"] == "name" and entry["score"] == 0.7

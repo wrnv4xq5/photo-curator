@@ -1,0 +1,43 @@
+# A single day (wedding, birthday party, reunion): many photos within hours.
+# Events are short, bursts are tolerated, group shots are favoured.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos/2025-06-14_wedding"
+output = "../selections/wedding"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 120
+monthly_guide = 999             # one day: no monthly pacing
+sparse_month_bonus = 0.0
+max_portrait_ratio = 0.6
+
+[diversity]
+event_gap_hours = 0.5           # ceremony, cocktail, dinner, party… are separate events
+min_gap_minutes = 1             # keep good shots taken a few minutes apart
+clip_similarity_threshold = 0.88  # lenient: similar scenes, different people
+
+[score]
+weight_aesthetic = 0.35
+weight_face_sharpness = 0.30    # sharp faces matter most
+weight_framing_eyes = 0.20      # and open eyes
+weight_mood = 0.15
+group_bonus = 0.08              # family and friends together
+
+[score.mood]
+positive_prompts = [
+    "people laughing and celebrating at a wedding",
+    "a bride and groom smiling",
+    "friends dancing joyfully at a party",
+    "a heartfelt toast or speech",
+]
+negative_prompts = ["a blurry photo of people eating", "an empty room or a table with plates"]
+
+[face_recognition]
+enabled = true
+min_face_size = 0.002           # include guests further away in group shots
+targets = []                    # nobody required: everyone counts
+
+[element_detection]
+enabled = false

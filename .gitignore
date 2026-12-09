@@ -17,8 +17,11 @@ __pycache__/
 *.[hH][eE][iI][fF]
 *.[tT][iI][fF]
 *.[tT][iI][fF][fF]
+# …except the README screenshots (synthetic images, no personal data).
+!docs/screenshots/*.png
 *cache*.json
 *cache*.json.tmp
+*cache*.json.bak
 reference_faces/
 album_selection/
 # Folder names used by earlier versions

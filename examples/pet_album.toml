@@ -1,0 +1,40 @@
+# Pet album: element detection replaces face recognition, the dog must be there.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos"
+output = "../selections/dog"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 70
+monthly_guide = 7
+
+[score.mood]
+positive_prompts = [
+    "a happy dog running outdoors",
+    "a cute dog portrait with sharp eyes",
+    "a dog playing with a ball or with children",
+]
+negative_prompts = ["a blurry photo of a dog moving", "a dark indoor photo"]
+
+[face_recognition]
+enabled = false                 # FaceNet only knows human faces
+
+[element_detection]
+enabled = true
+required_mode = "any"
+
+[[element_detection.targets]]
+name = "dog"
+description = ["a photo of a dog", "a photo of a puppy"]
+threshold = 0.24                # check with --diagnostic and adjust
+required = true
+bonus = 0.0
+
+[[element_detection.targets]]
+name = "beach"
+description = "a photo of a dog on a beach"
+threshold = 0.26
+required = false
+bonus = 0.04

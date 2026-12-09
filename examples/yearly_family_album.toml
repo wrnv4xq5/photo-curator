@@ -1,0 +1,47 @@
+# Yearly family album: one child is in every photo, a sibling is a plus.
+# ~135 photos spread evenly over the year.
+inherit_from = "../config.toml"
+
+[paths]
+source = "../photos"
+output = "../selections/family_2025"
+cache = "../scores_cache.json"
+
+[album]
+target_photo_count = 135
+monthly_guide = 11              # ~135 / 12 months
+month_overload_penalty = 0.045
+sparse_month_bonus = 0.03       # quiet months (winter) still get a few photos
+max_portrait_ratio = 0.75
+
+[score.mood]
+positive_prompts = [
+    "a joyful child laughing and smiling brightly",
+    "a family celebrating a birthday or a holiday",
+    "children playing happily outdoors, at the beach, or in a park",
+    "a warm family hug or affectionate moment",
+]
+negative_prompts = [
+    "a blurry, awkward, or unremarkable indoor snapshot",
+    "a child crying or looking away with a blank expression",
+]
+
+[face_recognition]
+enabled = true
+recognition_threshold = 0.60
+required_mode = "any"
+
+[[face_recognition.targets]]
+name = "lea"
+reference_dir = "../reference_faces/lea"
+required = true                 # every photo must show Lea
+bonus = 0.0
+
+[[face_recognition.targets]]
+name = "with_tom"
+reference_dir = "../reference_faces/tom"
+required = false                # Tom is a bonus: photos of both are favoured
+bonus = 0.12
+
+[element_detection]
+enabled = false

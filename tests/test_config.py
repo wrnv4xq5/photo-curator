@@ -155,3 +155,57 @@ def test_output_file_refused(tmp_path):
     f.write_text("")
     with pytest.raises(ConfigError, match="not a folder"):
         pc.check_output_dir(Path(f))
+
+
+# --- Example profiles ----------------------------------------------------------------
+
+EXAMPLES = sorted((Path(__file__).resolve().parent.parent / "examples").glob("*.toml"))
+
+
+def _unknown_keys(data: dict) -> list[str]:
+    """Keys of a profile that the interface schema does not know (typos)."""
+    import interface
+    sections = {s["id"]: s["fields"] for s in interface.SCHEMA}
+    unknown = []
+
+    def check(table: dict, section: str):
+        fields = {f["key"]: f for f in sections[section]}
+        for k, v in table.items():
+            if f"{section}.{k}" in sections:
+                check(v, f"{section}.{k}")
+            elif k not in fields:
+                unknown.append(f"{section}.{k}")
+            elif fields[k]["type"] == "tables":
+                sub = {f["key"] for f in fields[k]["fields"]}
+                unknown.extend(f"{section}.{k}.{x}" for item in v for x in item if x not in sub)
+
+    for k, v in data.items():
+        if k == "inherit_from":
+            continue
+        if k in sections:
+            check(v, k)
+        else:
+            unknown.append(k)
+    return unknown
+
+
+def test_examples_exist():
+    assert len(EXAMPLES) >= 6
+
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda p: p.stem)
+def test_example_profile_is_valid(example, tmp_path):
+    import shutil
+    import tomllib
+    from conftest import REPO_CONFIG
+    assert not _unknown_keys(tomllib.loads(example.read_text(encoding="utf-8")))
+    # Same layout as the repository: examples/<profile>, ../config.toml, ../photos/…
+    (tmp_path / "examples").mkdir()
+    shutil.copy(REPO_CONFIG, tmp_path / "config.toml")
+    shutil.copy(example, tmp_path / "examples" / example.name)
+    cfg_path = tmp_path / "examples" / example.name
+    source = read_toml(cfg_path)["paths"]["source"]
+    (tmp_path / "examples" / source).resolve().mkdir(parents=True, exist_ok=True)
+    cfg = pc.load_config(cfg_path)
+    assert cfg.cache == (tmp_path / "scores_cache.json").resolve()   # one cache shared by every example
+    assert not uses_legacy_names(cfg_path)

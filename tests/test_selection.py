@@ -188,3 +188,70 @@ def test_mood_without_negative_prompt_uses_neutral_reference(cfg):
     enc = Encoder()
     pc.mood_vector(cfg, enc)
     assert enc.calls[-1] == pc.NEUTRAL_PROMPTS
+
+
+# --- Group bonus ------------------------------------------------------------------
+
+def test_group_bonus_ignores_tiny_faces(cfg):
+    cfg.people = []
+    scorer = pc.Scorer(cfg, vector(1.0))
+    face = {"emb": [0.0], "sharp": 0.5, "pose_eyes": 0.5}
+    big, tiny = dict(face, area=cfg.min_face_size * 5), dict(face, area=cfg.min_face_size / 5)
+    one_person_and_crowd = scorer.evaluate(pc.Path("a.jpg"), _entry(face_details=[big, tiny, tiny]))
+    assert one_person_and_crowd.components["bonus"] == [] and one_person_and_crowd.components["face_count"] == 1
+    two_people = scorer.evaluate(pc.Path("b.jpg"), _entry(face_details=[big, big]))
+    assert two_people.components["bonus"] == [("group photo", cfg.group_bonus)]
+
+
+# --- always_include / never_include ----------------------------------------------
+
+@pytest.mark.parametrize("rel, patterns, expected", [
+    ("2024/IMG_1.jpg", ["IMG_1.jpg"], ["IMG_1.jpg"]),
+    ("2024/IMG_1.jpg", ["2024/img_1.JPG"], ["2024/img_1.JPG"]),
+    ("2024/IMG_1.jpg", ["2024\\IMG_1.jpg"], ["2024\\IMG_1.jpg"]),
+    ("2024/06/IMG_1.jpg", ["2024/06/*"], ["2024/06/*"]),
+    ("2024/IMG_1.jpg", ["IMG_1*.jpg", "x.jpg"], ["IMG_1*.jpg"]),
+    ("2024/IMG_1.jpg", ["2023/IMG_1.jpg", "IMG_10.jpg"], []),
+])
+def test_listed(rel, patterns, expected):
+    assert pc.listed(rel, patterns) == expected
+
+
+def test_force_skips_filters(cfg):
+    cfg.faces_enabled = False
+    cfg.elements_enabled = True
+    cfg.elements = [pc.ElementTarget("sea", ["sea"], 0.5, True, 0.0, vector(0.0, 1.0))]
+    scorer = pc.Scorer(cfg, vector(1.0))
+    assert scorer.evaluate(pc.Path("a.jpg"), _entry()) is None
+    assert scorer.evaluate(pc.Path("a.jpg"), _entry(), force=True) is not None
+
+
+def test_forced_photos_selected_first(cfg_sel, make_candidates):
+    cands = make_candidates([0.9, 0.8, 0.7, 0.1])
+    cands[3].forced = True
+    picked = pc.select(cands, cfg_sel)
+    assert len(picked) == 3
+    names = {c.path.name: c.reason for c in picked}
+    assert names["img003.jpg"] == pc.REASON_FORCED
+    assert "img002.jpg" not in names  # the forced photo took a place
+
+
+def test_forced_photos_beyond_target(cfg_sel, make_candidates):
+    cands = make_candidates([0.9, 0.5, 0.4, 0.3, 0.2])
+    for c in cands[1:]:
+        c.forced = True
+    picked = pc.select(cands, cfg_sel)
+    assert len(picked) == 4 and all(c.forced for c in picked)
+
+
+def test_other_picks_avoid_duplicating_forced(cfg_sel, make_candidates):
+    cands = make_candidates([0.9, 0.1, 0.8])
+    cands[1].forced = True
+    cands[0].emb = cands[1].emb  # same picture as the forced one
+    picked = {c.path.name for c in pc.select(cands, cfg_sel)}
+    assert picked == {"img001.jpg", "img002.jpg"}
+
+
+def test_same_photo_in_both_lists_refused(profile):
+    with pytest.raises(pc.ConfigError, match="both"):
+        pc.load_config(profile('[album]\nalways_include = ["a.jpg"]\nnever_include = ["a.jpg"]\n'))
