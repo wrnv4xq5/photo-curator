@@ -191,6 +191,7 @@ details.sub-advanced > .setting:first-of-type { border-top: none; }
 #status.ok { color: var(--ok); } #status.ko { color: var(--danger); } #status.run { color: var(--warn); }
 #progress { flex: 1; min-width: 80px; max-width: 520px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 .progress-head { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; overflow: hidden; }
+.progress-head span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .progress-track { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 #progress-bar { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
 @media (max-width: 700px) { #btn-run, #btn-stop { min-width: 0; } .progress-head span:first-child { display: none; } #btn-view-sheet { display: none; } }
@@ -346,7 +347,7 @@ const TOKEN = "__TOKEN__";
 const $ = (id) => document.getElementById(id);
 const S = { schema: [], profiles: [], path: "", data: {}, inherits: false, generated: true, legacy: false, dirty: false,
             confirmed: new Set(), total: 0, timer: null, updateToc: () => {}, status: { key: "run.ready", vars: {}, cls: "" },
-            locales: {}, lang: "en" };
+            locales: {}, lang: "en", progressTitle: "", progressActivity: "" };
 
 // ---------------------------------------------------------------- translation
 // t("key", { n: 3 }) picks "key_one" / "key_other" when they exist.
@@ -856,24 +857,63 @@ async function save(path = S.path, isNew = false) {
 
 // ---------------------------------------------------------------- running
 // Parses the progress lines printed by photo_curator.py when it is not in a terminal.
+// Lines printed by photo_curator.py when it is not in a terminal:
+//   "Analysing photos: 92 photo(s) to process"
+//   "Loading CLIP ViT-B/32…"
+//   "[38/92]  41 % | elapsed 2min10 | ~3min05 left | faces 5/16"   (ETA and activity optional)
 function progress(line) {
   let m = line.match(/^(.+?): (\d+) photo\(s\) to process/);
   if (m) {
     $("progress").hidden = false;
-    S.progressTitle = m[1]; renderProgressTitle();
+    S.progressTitle = m[1]; S.progressActivity = "";
     $("progress-text").textContent = `0 / ${m[2]}`; $("progress-bar").style.width = "0%";
+    renderProgressTitle();
     return;
   }
-  m = line.match(/^\[(\d+)\/(\d+)\]\s*(\d+)\s*%.*?(?:~(\S+) left)?$/);
-  if (m) {
-    $("progress").hidden = false;
-    $("progress-text").textContent = `${m[1]} / ${m[2]}` + (m[4] && m[1] !== m[2] ? ` · ${t("run.left", { time: m[4] })}` : "");
-    $("progress-bar").style.width = m[3] + "%";
+  m = line.match(/^Loading (.+)…$/);
+  if (m && !$("progress").hidden) {
+    S.progressActivity = "loading:" + m[1]; S.activitySince = Date.now(); renderProgressTitle(); return;
   }
+  m = line.match(/^\[(\d+)\/(\d+)\]\s*(\d+)\s*%(.*)$/);
+  if (m) {
+    const [, n, total, pct, rest] = m;
+    const parts = rest.split(" | ").slice(1);
+    const elapsed = parts.find((x) => x.startsWith("elapsed "));
+    const left = parts.find((x) => /^~\S+ left$/.test(x));
+    const activity = parts.find((x) => x !== elapsed && x !== left) || "";
+    // A model announced by name stays shown until the analysis really starts.
+    if (!(activity === "loading models" && S.progressActivity.startsWith("loading:"))) S.progressActivity = activity;
+    $("progress").hidden = false;
+    let detail = "";
+    if (left) detail = t("run.left", { time: left.slice(1, -5) });
+    else if (elapsed && n !== total) detail = t("run.elapsed", { time: elapsed.slice(8) });
+    $("progress-text").textContent = `${n} / ${total}` + (detail ? ` · ${detail}` : "");
+    $("progress-bar").style.width = pct + "%";
+    renderProgressTitle();
+  }
+}
+function activityText(a) {
+  if (!a) return "";
+  if (a.startsWith("loading:")) {
+    let name = a.slice(8), m2;
+    if ((m2 = name.match(/^aesthetic model (.+)$/))) name = t("run.model_aesthetic", { name: m2[1] });
+    else if (name === "face models (MTCNN + FaceNet)") name = t("run.model_faces");
+    // The weights are downloaded on the first run: say so when loading takes a while.
+    const slow = Date.now() - (S.activitySince || Date.now()) > 10000;
+    return t(slow ? "run.activity_downloading_model" : "run.activity_loading_model", { name });
+  }
+  const known = { "loading models": "run.activity_loading", "reading photos": "run.activity_reading",
+                  "aesthetic score": "run.activity_aesthetic", "CLIP": "run.activity_clip" };
+  if (known[a]) return t(known[a]);
+  const m = a.match(/^faces (\d+)\/(\d+)$/);
+  return m ? t("run.activity_faces", { i: m[1], of: m[2] }) : a;
 }
 function renderProgressTitle() {
   const title = S.progressTitle || "";
-  $("progress-title").textContent = title === "Analysing photos" ? t("run.analysing") : title;
+  const base = title === "Analysing photos" ? t("run.analysing") : title;
+  const activity = activityText(S.progressActivity || "");
+  $("progress-title").textContent = activity ? `${base} · ${activity}` : base;
+  $("progress-title").title = $("progress-title").textContent;
 }
 function setStatus(key, cls = "", vars = {}) { S.status = { key, cls, vars }; renderStatus(); }
 function renderStatus() { const s = $("status"); s.textContent = t(S.status.key, S.status.vars); s.className = S.status.cls; }
@@ -914,7 +954,7 @@ async function run() {
   if (S.dirty && !(await save())) return;
   store.write("pc.python", $("python").value.trim());
   await api("/api/run", { path: S.path, python: $("python").value.trim(), diagnostic: $("diagnostic").checked });
-  S.total = 0; $("log").textContent = ""; $("progress").hidden = true; $("btn-view-sheet").hidden = true;
+  S.total = 0; S.progressActivity = ""; $("log").textContent = ""; $("progress").hidden = true; $("btn-view-sheet").hidden = true;
   if (!S.timer) S.timer = setInterval(follow, 700);
   follow();
 }

@@ -27,6 +27,7 @@ import re
 import shutil
 import signal
 import sys
+import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -546,12 +547,21 @@ def _duration(s: float) -> str:
 
 
 class Progress:
-    """tqdm bar in a terminal; "[n/total] ... left" lines otherwise (interface log)."""
+    """tqdm bar in a terminal; "[n/total] ... left" lines otherwise (interface log).
 
-    def __init__(self, total: int, title: str, interval_s: float = 5.0):
+    A background heartbeat keeps the display alive between photos (model
+    loading, long batches): the bar's elapsed time keeps running, and without a
+    terminal a line is printed every `interval_s` seconds with the current
+    activity ("loading models", "faces 5/16"…).
+    """
+
+    def __init__(self, total: int, title: str, interval_s: float = 2.0, heartbeat_s: float = 0.5):
         self.total, self.n, self.title = total, 0, title
         self.start = self.last = time.monotonic()
+        self.work_start: float | None = None  # first photo analysed: the ETA ignores model loading
         self.interval = interval_s
+        self.activity = ""
+        self._lock = threading.RLock()
         self._bar = None
         if sys.stdout.isatty():
             try:
@@ -561,27 +571,58 @@ class Progress:
                 pass
         if self._bar is None:
             print(f"{title}: {total} photo(s) to process", flush=True)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._beat, args=(heartbeat_s,), daemon=True, name="progress")
+        self._thread.start()
+
+    def _beat(self, every: float):
+        while not self._stop.wait(every):
+            with self._lock:
+                if self._bar is not None:
+                    self._bar.refresh()
+                elif time.monotonic() - self.last >= self.interval:
+                    self._line()
+
+    def _line(self):
+        now = self.last = time.monotonic()
+        parts = [f"[{self.n}/{self.total}] {100 * self.n / max(1, self.total):3.0f} %",
+                 f"elapsed {_duration(now - self.start)}"]
+        if self.n and self.work_start is not None and self.n < self.total:
+            rate = (now - self.work_start) / self.n
+            parts.append(f"~{_duration(rate * (self.total - self.n))} left")
+        if self.activity and self.n < self.total:
+            parts.append(self.activity)
+        print(" | ".join(parts), flush=True)
+
+    def status(self, activity: str):
+        """What is being done right now (shown next to the bar / in the progress lines)."""
+        with self._lock:
+            if activity != "loading models" and self.work_start is None:
+                self.work_start = time.monotonic()
+            self.activity = activity
+            if self._bar is not None:
+                self._bar.set_postfix_str(activity, refresh=False)
 
     def advance(self, k: int = 1):
-        self.n += k
-        if self._bar is not None:
-            self._bar.update(k)
-            return
-        now = time.monotonic()
-        if self.n >= self.total or now - self.last >= self.interval:
-            self.last = now
-            elapsed = now - self.start
-            left = elapsed / self.n * (self.total - self.n) if self.n else 0.0
-            print(f"[{self.n}/{self.total}] {100 * self.n / max(1, self.total):3.0f} % | "
-                  f"elapsed {_duration(elapsed)} | ~{_duration(left)} left", flush=True)
+        with self._lock:
+            self.n += k
+            if self._bar is not None:
+                self._bar.update(k)
+            elif self.n >= self.total or time.monotonic() - self.last >= self.interval:
+                self._line()
 
     def write(self, message: str):
-        if self._bar is not None:
-            self._bar.write(message)
-        else:
-            print(message, flush=True)
+        with self._lock:
+            if self._bar is not None:
+                self._bar.write(message)
+            else:
+                print(message, flush=True)
 
     def close(self):
+        if self._stop.is_set():
+            return
+        self._stop.set()
+        self._thread.join()
         if self._bar is not None:
             self._bar.close()
 
@@ -662,17 +703,37 @@ class Engine:
         self._clip = None
         self._iqa = None
         self._faces = None
+        self.report: Callable[[str], None] = lambda m: print(m, flush=True)
+
+    def _loading(self, name: str, load: Callable[[], Any]):
+        """Load a model, saying so: the first time, weights are downloaded (several minutes)."""
+        self.report(f"Loading {name}…")
+        t = time.monotonic()
+        model = load()
+        self.report(f"  {name} ready ({time.monotonic() - t:.1f} s)")
+        return model
+
+    def preload(self, aesthetic: bool, clip: bool, faces: bool):
+        """Load the models a run needs before the first batch, so it does not look stuck."""
+        if clip:
+            _ = self.clip
+        if aesthetic:
+            _ = self.iqa
+        if faces:
+            _ = self.faces
 
     # --- CLIP -----------------------------------------------------------------
     @property
     def clip(self):
         if self._clip is None:
             import clip
-            model, preprocess = clip.load(self.cfg.clip_model, device=self.device)
-            if self.device != "cuda":
-                model = model.float()  # half precision is CUDA-only (clip only converts for "cpu")
-            model.eval()
-            self._clip = (clip, model, preprocess)
+
+            def load():
+                model, preprocess = clip.load(self.cfg.clip_model, device=self.device)
+                if self.device != "cuda":
+                    model = model.float()  # half precision is CUDA-only (clip only converts for "cpu")
+                return clip, model.eval(), preprocess
+            self._clip = self._loading(f"CLIP {self.cfg.clip_model}", load)
         return self._clip
 
     def encode_texts(self, texts: list[str]) -> np.ndarray:
@@ -693,12 +754,18 @@ class Engine:
         return feat.cpu().tolist()
 
     # --- Aesthetics -----------------------------------------------------------
+    @property
+    def iqa(self):
+        if self._iqa is None:
+            import pyiqa
+            self._iqa = self._loading(f"aesthetic model {self.cfg.aesthetic_metric}",
+                                      lambda: pyiqa.create_metric(self.cfg.aesthetic_metric, device=self.device))
+        return self._iqa
+
     def aesthetic_scores(self, imgs: list[Image.Image]) -> list[float]:
         """pyiqa score; images with the same reduced size go through the GPU together."""
         from torchvision.transforms.functional import to_tensor
-        if self._iqa is None:
-            import pyiqa
-            self._iqa = pyiqa.create_metric(self.cfg.aesthetic_metric, device=self.device)
+        iqa = self.iqa
         d = self.cfg.max_dim_aesthetic
         tensors = []
         for img in imgs:
@@ -712,7 +779,7 @@ class Engine:
         with self.torch.no_grad():
             for indices in groups.values():
                 batch = self.torch.stack([tensors[i] for i in indices]).to(self.device)
-                for i, s in zip(indices, self._iqa(batch).flatten().cpu().tolist()):
+                for i, s in zip(indices, iqa(batch).flatten().cpu().tolist()):
                     scores[i] = float(s)
         return scores
 
@@ -723,9 +790,9 @@ class Engine:
             from facenet_pytorch import MTCNN, InceptionResnetV1
             # MTCNN stays on CPU: it works on a reduced image (fast), and its
             # implementation is unreliable on MPS / some ROCm versions.
-            mtcnn = MTCNN(keep_all=True, device="cpu")
-            resnet = InceptionResnetV1(pretrained="vggface2").eval().to(self.device)
-            self._faces = (mtcnn, resnet)
+            self._faces = self._loading("face models (MTCNN + FaceNet)", lambda: (
+                MTCNN(keep_all=True, device="cpu"),
+                InceptionResnetV1(pretrained="vggface2").eval().to(self.device)))
         return self._faces
 
     def analyze_faces(self, img_rgb: Image.Image) -> list[dict]:
@@ -857,8 +924,20 @@ def _robust_compute(name: str, items: list, compute_batch: Callable[[list], list
         return results
 
 
-def process_batch(loaded: list[tuple[Path, dict, Image.Image]], engine: Engine, cfg: Config, report) -> None:
-    """Fill in place the entries of a batch of already decoded images."""
+def process_batch(loaded: list[tuple[Path, dict, Image.Image]], engine: Engine, cfg: Config, report,
+                  status: Callable[[str], None] = lambda _a: None) -> None:
+    """Fill in place the entries of a batch of already decoded images.
+
+    `status` is told what is running ("aesthetic score", "CLIP", "faces 3/16")
+    so the progress display stays alive during long batches.
+    """
+    def faces_one_by_one(imgs):
+        out = []
+        for i, img in enumerate(imgs, start=1):
+            status(f"faces {i}/{len(imgs)}")
+            out.append(engine.analyze_faces(img))
+        return out
+
     steps = [
         ("aesthetic score", lambda e: "score" not in e, engine.aesthetic_scores,
          lambda e, r: e.__setitem__("score", round(r, 5))),
@@ -869,12 +948,13 @@ def process_batch(loaded: list[tuple[Path, dict, Image.Image]], engine: Engine, 
         # Faces disabled: `face_details` is not written, it will be computed if
         # recognition is turned back on later.
         steps.append(("faces", lambda e: "face_details" not in e,
-                      lambda imgs: [engine.analyze_faces(img) for img in imgs],
+                      faces_one_by_one,
                       lambda e, r: e.__setitem__("face_details", r)))
     for name, needed, compute, store in steps:
         selection = [c for c in loaded if needed(c[1])]
         if not selection:
             continue
+        status(name)
         for (_p, entry, _img), result in zip(selection, _robust_compute(name, selection, compute, report)):
             if result is not None:
                 store(entry, result)
@@ -912,7 +992,15 @@ def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callabl
     batches = [to_compute[i:i + t] for i in range(0, len(to_compute), t)]
     prog = Progress(len(to_compute), "Analysing photos")
     since_save = 0
+    previous_report = getattr(engine, "report", None)
     try:
+        if hasattr(engine, "preload"):
+            engine.report = prog.write
+            prog.status("loading models")
+            entries = [e for _p, e in to_compute]
+            engine.preload(aesthetic=any("score" not in e for e in entries),
+                           clip=any("clip_emb" not in e for e in entries),
+                           faces=cfg.faces_enabled and any("face_details" not in e for e in entries))
         with ThreadPoolExecutor(max_workers=cfg.loader_threads, thread_name_prefix="loader") as pool:
             def submit(batch):
                 return [pool.submit(open_image, p) for p, _e in batch]
@@ -922,13 +1010,14 @@ def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callabl
                 futures = pending
                 pending = submit(batches[i + 1]) if i + 1 < len(batches) else []
                 loaded = []
+                prog.status("reading photos")
                 for (p, entry), fut in zip(batch, futures):
                     try:
                         loaded.append((p, entry, fut.result()))
                     except Exception as e:
                         prog.write(f"Error on {p.name}: {e}")
                 if loaded:
-                    process_batch(loaded, engine, cfg, prog.write)
+                    process_batch(loaded, engine, cfg, prog.write, prog.status)
                 del loaded
                 prog.advance(len(batch))
                 since_save += len(batch)
@@ -940,7 +1029,10 @@ def fill_cache(images: list[Path], cache: dict, cfg: Config, get_engine: Callabl
         save_cache(cfg.cache, cache)
         print("\nInterrupted: cache saved, the next run will resume from here.")
         raise
-    prog.close()
+    finally:
+        prog.close()
+        if previous_report is not None:
+            engine.report = previous_report
     save_cache(cfg.cache, cache)
 
 

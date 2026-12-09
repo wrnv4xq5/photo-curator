@@ -144,12 +144,66 @@ def test_unreadable_file_skipped(cfg, tmp_path, capsys):
 
 
 def test_progress_without_terminal(capsys):
-    prog = pc.Progress(3, "Test", interval_s=0)
+    prog = pc.Progress(3, "Test", interval_s=0, heartbeat_s=60)
+    prog.status("CLIP")
     prog.advance(2)
     prog.advance(1)
     prog.close()
     out = capsys.readouterr().out
-    assert "Test: 3 photo(s) to process" in out and "[3/3] 100 %" in out and "left" in out
+    assert "Test: 3 photo(s) to process" in out
+    assert "[2/3]  67 % | elapsed 0min00 | ~0min00 left | CLIP" in out
+    assert "[3/3] 100 % | elapsed" in out and out.rstrip().endswith("elapsed 0min00")  # done: no ETA, no activity
+
+
+def test_progress_heartbeat_while_nothing_finishes(capsys):
+    import time
+    prog = pc.Progress(10, "Test", interval_s=0.05, heartbeat_s=0.02)
+    prog.status("loading models")
+    time.sleep(0.3)
+    prog.close()
+    lines = capsys.readouterr().out.splitlines()
+    beats = [l for l in lines if l.startswith("[0/10]")]
+    assert len(beats) >= 3 and beats[-1].endswith("| loading models")
+    assert all("left" not in l for l in beats)  # no ETA before the first photo
+
+
+def test_eta_ignores_model_loading(monkeypatch, capsys):
+    clock = [1000.0]
+    monkeypatch.setattr(pc.time, "monotonic", lambda: clock[0])
+    prog = pc.Progress(4, "Test", interval_s=0, heartbeat_s=60)
+    prog.status("loading models")
+    clock[0] += 300                    # 5 min of model download
+    prog.status("CLIP")
+    clock[0] += 10                     # then 10 s per photo
+    prog.advance(1)
+    prog.close()
+    assert "[1/4]  25 % | elapsed 5min10 | ~0min30 left | CLIP" in capsys.readouterr().out
+
+
+def test_fill_cache_reports_activity(cfg, tmp_path):
+    images = [save_jpeg(tmp_path / "photos" / f"{i}.jpg") for i in range(3)]
+
+    class Engine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.loaded, self.report = None, print
+
+        def preload(self, aesthetic, clip, faces):
+            self.loaded = (aesthetic, clip, faces)
+
+    statuses = []
+    original = pc.Progress.status
+    engine = Engine()
+    pc.Progress.status = lambda self, a: (statuses.append(a), original(self, a))
+    try:
+        pc.fill_cache(images, {}, cfg, lambda: engine)
+    finally:
+        pc.Progress.status = original
+    assert engine.loaded == (True, True, cfg.faces_enabled)
+    assert statuses[0] == "loading models" and "aesthetic score" in statuses and "CLIP" in statuses
+    if cfg.faces_enabled:
+        assert "faces 3/3" in statuses
+    assert engine.report is print  # restored after the run
 
 
 # --- Export & contact sheet ---------------------------------------------------------
